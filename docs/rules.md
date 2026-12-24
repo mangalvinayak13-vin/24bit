@@ -90,6 +90,9 @@ Every idea tried is recorded in `docs/decisions.md`, including failures.
 - Figures published with a delay are used only from their publication day.
 - The calendar and announced dates are known in advance. Emergency meetings are not, so they are
   left out.
+- A value counts as published when the free source we use publishes it, not when it could be seen
+  somewhere else. (Added after the first test of open interest: its daily file appears around 07:00
+  UTC the next day, so it may only be used one day late. The test is repeated that way.)
 - If a source starts late, the model using it trains only on days where it exists. History is
   never invented. Both versions are scored on the same days.
 

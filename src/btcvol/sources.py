@@ -75,7 +75,11 @@ def funding_rate(first_day, last_day):
 
 
 def open_interest(first_day, last_day):
-    """Bitcoin held in open futures contracts, at the last reading of each day."""
+    """Bitcoin held in open futures contracts, at the last reading of each day.
+
+    Binance publishes a day's file about 7 hours after the day ends, too late for a forecast made
+    at midnight. So each reading is dated one day later than it was taken.
+    """
     def one_day(day):
         name = f"BTCUSDT-metrics-{day:%Y-%m-%d}.zip"
         content = fetch_once(f"{FUTURES_URL}/daily/metrics/BTCUSDT/{name}", f"metrics/{name}")
@@ -89,7 +93,7 @@ def open_interest(first_day, last_day):
     days = pd.date_range(first_day, last_day, freq="D")
     with ThreadPoolExecutor(16) as pool:
         values = pd.Series(list(pool.map(one_day, days)), index=days, dtype=float)
-    return values.where(values > 0)  # a zero is a broken reading
+    return values.where(values > 0).shift(1)  # a zero is a broken reading
 
 
 # ---------- US markets ----------
