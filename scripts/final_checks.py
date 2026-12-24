@@ -35,24 +35,25 @@ def compare(name, model, rival):
           f"95% range {low:+.4f} to {high:+.4f}")
 
 
-def remove_parts(pool, config):
+def remove_parts(pool, setting, last=LAST, show=print):
     """Take out the part that is missed least while the score stays within 1% of the best."""
-    setting, full = experiments.load_result(config["candidate"])
+    full = forecast_har(pool, [setting], last)[0]
     limit = full["qlike"].mean() * 1.01
-    print(f"All parts: {full['qlike'].mean():.4f}. Staying below {limit:.4f}")
-    parts = list(config["feature_parts"])
+    show(f"All parts: {full['qlike'].mean():.4f}. Staying below {limit:.4f}")
+    parts = list(setting["features"])
     while parts:
         options = [{**setting, "features": [f for f in setting["features"] if f != part]} for part in parts]
-        scores = [table["qlike"].mean() for table in forecast_har(pool, options)]
+        scores = [table["qlike"].mean() for table in forecast_har(pool, options, last)]
         for part, score in zip(parts, scores):
-            print(f"    without {part:<16} {score:.4f}")
+            show(f"    without {part:<16} {score:.4f}")
         least_missed = min(range(len(parts)), key=lambda i: scores[i])
         if scores[least_missed] > limit:
             break
-        print(f"  Removed {parts[least_missed]}: {scores[least_missed]:.4f}", flush=True)
+        show(f"  Removed {parts[least_missed]}: {scores[least_missed]:.4f}")
         setting = options[least_missed]
         parts.pop(least_missed)
-    print(f"Left: {setting}")
+    show(f"Left: {setting}")
+    return setting
 
 
 def choose_before(pool, config, year):
@@ -68,11 +69,11 @@ def choose_before(pool, config, year):
             result = forecast_har(pool, [option], last)[0]
             if evaluate.keep_idea(table, result)[0]:
                 setting, table = option, result
-    return setting
+    return remove_parts(pool, setting, last, show=lambda text: None)
 
 
 def earlier_years(pool, config):
-    chosen, real = experiments.load_result(config["candidate"])
+    real = experiments.load_run(config["frozen_run"])
     round_1 = experiments.load_run("feature_4_volume").query("model == 'har'")
     honest = []
     for year in (2023, 2024, 2025):
@@ -92,7 +93,7 @@ def earlier_years(pool, config):
 
 def luck(config):
     """One column of daily scores per idea ever tried. Seeds are averaged."""
-    _, best = experiments.load_result(config["candidate"])
+    best = experiments.load_run(config["frozen_run"])
     ideas = {}
     for name in config["round_2_runs"]:
         run = experiments.load_run(name)
@@ -109,7 +110,7 @@ def luck(config):
 
 
 def rivals(pool, config):
-    _, best = experiments.load_result(config["candidate"])
+    best = experiments.load_run(config["frozen_run"])
     base = {"window": 1095, "average": "vol"}
     dvol, dvol_weekend = forecast_har(pool, [{**base, "features": ["dvol"], "only_features": True},
                                              {**base, "features": ["dvol", "sat_sun"], "only_features": True}])
@@ -134,7 +135,10 @@ def main():
     wanted = [experiments.load_result(config["candidate"])[0]]
     wanted += [idea.get("set", {}) for name in config["idea_lists"] for idea in read_config(name)["ideas"]]
     with experiments.start_pool(experiments.load_days(), experiments.load_all_extra(wanted)) as pool:
-        {"remove": remove_parts, "earlier": earlier_years, "rivals": rivals}[check](pool, config)
+        if check == "remove":
+            remove_parts(pool, wanted[0])
+        else:
+            {"earlier": earlier_years, "rivals": rivals}[check](pool, config)
 
 
 if __name__ == "__main__":
