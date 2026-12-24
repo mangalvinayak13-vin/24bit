@@ -1,0 +1,45 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from btcvol.target import daily_table, five_minute_returns
+
+
+def fake_candles(days=3, seed=0):
+    """Random prices, one candle every 5 minutes."""
+    n = days * 288
+    steps = np.random.default_rng(seed).normal(0, 0.001, n)
+    return pd.DataFrame({
+        "time": pd.date_range("2024-01-01", periods=n, freq="5min", tz="UTC"),
+        "close": 100 * np.exp(np.cumsum(steps)),
+        "volume": 1.0,
+    })
+
+
+def test_volatility_matches_the_formula():
+    candles = fake_candles()
+    returns = np.diff(np.log(candles["close"]))
+    # Day 2 owns the returns ending at candles 288 to 575.
+    expected = np.sqrt(np.sum(returns[287:575] ** 2))
+    assert daily_table(candles)["vol"].iloc[1] == pytest.approx(expected)
+
+
+def test_no_return_is_computed_across_a_gap():
+    candles = fake_candles().drop(index=[300, 301]).reset_index(drop=True)
+    assert np.isnan(five_minute_returns(candles).iloc[300])
+
+
+def test_missing_candles_are_scaled_up():
+    candles = fake_candles()
+    # Make every 5-minute move the same size, so the right answer is known exactly.
+    candles["close"] = 100 * np.exp(0.001 * np.arange(len(candles)))
+    full = daily_table(candles)["vol"].iloc[1]
+    holes = daily_table(candles.drop(index=range(400, 420)).reset_index(drop=True))
+    assert holes["n_returns"].iloc[1] == 267  # 20 candles lost = 21 returns lost
+    assert holes["vol"].iloc[1] == pytest.approx(full)
+
+
+def test_day_under_90_percent_is_dropped_but_keeps_its_row():
+    candles = fake_candles().drop(index=range(400, 440)).reset_index(drop=True)
+    table = daily_table(candles)
+    assert len(table) == 3 and np.isnan(table["vol"].iloc[1])
