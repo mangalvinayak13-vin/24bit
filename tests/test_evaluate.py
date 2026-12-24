@@ -111,3 +111,19 @@ def test_bias_from_unseen_months_repairs_the_level_and_ignores_the_future():
 def test_average_of_a_forecast_with_itself_is_itself():
     table = fake_forecasts()
     np.testing.assert_allclose(evaluate.average_forecasts([table, table])["qlike"], table["qlike"])
+
+
+def test_luck_check_tells_a_real_gain_from_noise():
+    random = np.random.default_rng(0)
+    baseline = pd.Series(random.normal(1, 0.3, 1000))
+    noise = pd.DataFrame({k: baseline + random.normal(0, 0.3, 1000) for k in range(50)})
+    assert evaluate.luck_check(baseline, noise, repeats=300)[2] > 0.05
+    assert evaluate.luck_check(baseline, noise.assign(good=noise[0] - 0.1), repeats=300)[2] < 0.01
+
+
+def test_ranges_and_chances_are_honest_on_made_up_data():
+    table = fake_forecasts(1500).assign(log_vol=-3.7)
+    result = evaluate.ranges_and_chances(table, pd.Series(np.exp(-3.5), index=table.index))
+    actual = np.exp(table["actual_log_vol"].loc[result.index])
+    assert ((actual > result["low"]) & (actual < result["high"])).mean() == pytest.approx(0.8, abs=0.04)
+    assert result["wild_chance"].mean() == pytest.approx((actual > np.exp(-3.5)).mean(), abs=0.04)

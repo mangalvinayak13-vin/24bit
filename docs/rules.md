@@ -150,3 +150,16 @@ An idea that is kept stays in while the next is tried.
 - "Simpler" means, in order: HAR, boosted trees, one LSTM, an average of several models.
 - A chance is honest if things said to happen 30% of the time happen about 30% of the time. The
   ranges are built only from errors on earlier unseen months.
+
+## How the final checks work (written before they were run)
+- **Removing parts:** take out the part that is missed least, again and again, as long as the model
+  stays within 1% of the best score. What is left is the final list of parts.
+- **Earlier years only:** repeat every HAR choice three times, once for each of 2023, 2024 and 2025,
+  using only the years before it. "3 of 4 years" becomes "at least three quarters of the years".
+  The gap to the real choice shows how much of the gain was hindsight.
+- **Number of ideas:** compare the best result with the best that luck would give when this many
+  ideas are tried (White's reality check, with 20-day blocks). Every saved round 2 idea counts.
+- **DVOL as a rival:** a forecast from DVOL alone, and one from DVOL with the weekend switches.
+- **Ranges and chances:** the errors of the past 365 unseen days (at least 180) are added to the
+  forecast. The range holds the middle 80% of the results. The chance of a WILD day is the share of
+  results above the WILD cut-off.

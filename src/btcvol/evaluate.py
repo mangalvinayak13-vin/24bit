@@ -163,11 +163,55 @@ def keep_idea(without, with_idea):
     if without["seed"].nunique() > 1:
         groups, needed, word = "seed", 4, "seeds"
     else:
-        groups, needed, word = without.index.year, 3, "years"
+        groups, word = without.index.year, "years"
+        needed = int(np.ceil(0.75 * groups.nunique()))  # 3 of 4
     difference = with_idea.groupby(groups)["qlike"].mean() - without.groupby(groups)["qlike"].mean()
     better = int((difference < 0).sum())
     keep = change <= -0.01 and better >= needed
     return keep, f"{before:.4f} -> {after:.4f} ({change:+.1%}), better in {better} of {len(difference)} {word}"
+
+
+def luck_check(baseline, ideas, block=20, repeats=2000, seed=0):
+    """Could the best of many ideas be luck? White's reality check.
+
+    baseline: one QLIKE per day. ideas: one column of QLIKE per idea, same days.
+    We redraw the days in blocks after removing each idea's real gain, so that every idea is
+    worthless by construction, and look at the best gain that still appears. Returns the best real
+    gain, the gain luck reaches 5% of the time, and how often luck does at least as well.
+    """
+    gains = (-ideas.sub(baseline, axis=0)).to_numpy()
+    average = gains.mean(axis=0)
+    no_gain = gains - average
+    random = np.random.default_rng(seed)
+    n = len(gains)
+    n_blocks = int(np.ceil(n / block))
+    lucky = np.empty(repeats)
+    for r in range(repeats):
+        starts = random.integers(0, n - block + 1, size=n_blocks)
+        positions = (starts[:, None] + np.arange(block)).ravel()[:n]
+        lucky[r] = no_gain[positions].mean(axis=0).max()
+    return average.max(), np.quantile(lucky, 0.95), np.mean(lucky >= average.max())
+
+
+# ---------- ranges and chances ----------
+
+def ranges_and_chances(forecasts, wild_from, max_days=365, min_days=180):
+    """An 80% range and the chance of a WILD day, from errors on earlier unseen months.
+
+    forecasts: one row per day. wild_from: the volatility above which each day counts as WILD.
+    """
+    error = forecasts["actual_log_vol"] - forecasts["log_vol"]
+    months = forecasts.index.to_period("M")
+    rows = []
+    for month in months.unique():
+        past = error[months < month].to_numpy()[-max_days:]
+        if len(past) < min_days:
+            continue
+        low, high = np.quantile(past, [0.1, 0.9])
+        for day, centre in forecasts.loc[months == month, "log_vol"].items():
+            rows.append({"day": day, "low": np.exp(centre + low), "high": np.exp(centre + high),
+                         "wild_chance": np.mean(centre + past > np.log(wild_from[day]))})
+    return pd.DataFrame(rows).set_index("day")
 
 
 # ---------- comparing two models ----------
