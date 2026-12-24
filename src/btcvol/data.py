@@ -1,10 +1,13 @@
 """Download and clean 5-minute BTCUSDT candles. This is the only place that loads prices."""
 
 import hashlib
+import http.client
 import io
+import time
 import urllib.error
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -15,6 +18,7 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_DIR / "data"
 RAW_DIR = DATA_DIR / "raw"
 CLEAN_FILE = DATA_DIR / "candles.csv.gz"
+SECONDS_DIR = DATA_DIR / "raw_1s"  # 1-second candles, about 90 MB a month
 
 BASE_URL = "https://data.binance.vision/data/spot"
 FIRST_DAY = "2019-01-01"
@@ -27,24 +31,30 @@ COLUMNS = {0: "time", 4: "close", 5: "volume"}
 
 # ---------- download ----------
 
-def fetch(url):
+def fetch(url, tries=4):
     """Return the bytes at a web address, or None if the file does not exist."""
-    try:
-        with urllib.request.urlopen(url, timeout=60) as reply:
-            return reply.read()
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return None
-        raise
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as reply:
+                return reply.read()
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return None
+            if attempt == tries - 1:
+                raise
+        except (OSError, http.client.HTTPException):  # connection dropped, maybe halfway
+            if attempt == tries - 1:
+                raise
+        time.sleep(2 ** attempt)  # wait 1, 2, 4 seconds before trying again
 
 
-def download_zip(kind, period):
-    """Download one zip into data/raw. kind is 'monthly' or 'daily'. False if not published."""
-    name = f"BTCUSDT-5m-{period}.zip"
-    path = RAW_DIR / name
+def download_zip(kind, period, interval="5m", folder=None):
+    """Download one zip. kind is 'monthly' or 'daily'. Returns False if not published."""
+    name = f"BTCUSDT-{interval}-{period}.zip"
+    path = (folder or RAW_DIR) / name
     if path.exists():
         return True  # already have it, so running the script again is quick
-    url = f"{BASE_URL}/{kind}/klines/BTCUSDT/5m/{name}"
+    url = f"{BASE_URL}/{kind}/klines/BTCUSDT/{interval}/{name}"
     content = fetch(url)
     if content is None:
         return False
@@ -55,7 +65,10 @@ def download_zip(kind, period):
         raise ValueError(f"No checksum published for {name}")
     if hashlib.sha256(content).hexdigest() != checksum.decode().split()[0]:
         raise ValueError(f"{name} is damaged, please run the download again")
-    path.write_bytes(content)
+    # Write under a temporary name first, so an interrupted download never looks complete.
+    partial = path.with_suffix(".part")
+    partial.write_bytes(content)
+    partial.rename(path)
     return True
 
 
@@ -73,6 +86,15 @@ def download_all(last_day):
             if not download_zip("daily", f"{day:%Y-%m-%d}"):
                 missing.append(f"{day:%Y-%m-%d}")
     return missing
+
+
+def download_seconds(first_month, last_month):
+    """Get the monthly 1-second files, four at a time. Returns the months not available."""
+    SECONDS_DIR.mkdir(parents=True, exist_ok=True)
+    months = [str(month) for month in pd.period_range(first_month, last_month, freq="M")]
+    with ThreadPoolExecutor(4) as pool:
+        found = pool.map(lambda month: download_zip("monthly", month, "1s", SECONDS_DIR), months)
+        return [month for month, ok in zip(months, found) if not ok]
 
 
 # ---------- clean ----------
