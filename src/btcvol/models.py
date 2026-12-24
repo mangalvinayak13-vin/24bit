@@ -269,6 +269,34 @@ def make_windows(inputs, wanted_days):
     return torch.from_numpy(np.stack([values[p - LOOKBACK:p] for p in positions]))
 
 
+GATES = ["let_in", "keep", "new", "let_out"]  # the order in which torch stores the four gates
+
+
+def tweak_weights(net, changes):
+    """Change weights by hand. changes: a list of {part, times, plus}.
+
+    part is "all", "output", "output_bias", or inputs / memory / bias followed by a gate, such as
+    "bias keep" (how willing the net is to remember) or "inputs all".
+    """
+    layers = {"inputs": [net.lstm.weight_ih_l0], "memory": [net.lstm.weight_hh_l0],
+              "bias": [net.lstm.bias_ih_l0]}  # torch has two biases that are added, so change one
+    with torch.no_grad():
+        for change in changes:
+            kind, _, gate = change["part"].partition(" ")
+            if kind == "all":
+                targets = list(net.parameters())
+            elif kind == "output":
+                targets = [net.output.weight]
+            elif kind == "output_bias":
+                targets = [net.output.bias]
+            else:
+                size = net.lstm.hidden_size
+                rows = slice(None) if gate == "all" else slice(GATES.index(gate) * size, (GATES.index(gate) + 1) * size)
+                targets = [weight[rows] for weight in layers[kind]]
+            for weight in targets:
+                weight.mul_(change.get("times", 1.0)).add_(change.get("plus", 0.0))
+
+
 def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     """Train a small LSTM and return its forecasts.
 
@@ -308,6 +336,7 @@ def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     y = torch.tensor(((pd.concat(y) - centre) / spread).to_numpy(dtype=np.float32))
 
     net = SmallLSTM(x.shape[2], setting["hidden"])
+    tweak_weights(net, setting.get("before_training", ()))
     optimiser = torch.optim.Adam(net.parameters(), lr=setting["lr"])
     for _ in range(setting["epochs"]):
         for batch in torch.randperm(len(x)).split(64):
@@ -320,6 +349,7 @@ def lstm(days, train_days, forecast_days, setting, seed, extra=()):
             optimiser.zero_grad()
             loss.backward()
             optimiser.step()
+    tweak_weights(net, setting.get("after_training", ()))
 
     all_days = train_days.append(forecast_days)
     with torch.no_grad():

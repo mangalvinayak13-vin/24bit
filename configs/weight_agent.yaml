@@ -1,0 +1,4 @@
+# Round 2: the net whose weights the agent may tweak. The best LSTM when the agent began.
+name: weight_agent
+seeds: [0, 1, 2, 3, 4]
+start: {hidden: 32, lr: 0.003, epochs: 40, window: 1095, features: [weekend, negative_return]}

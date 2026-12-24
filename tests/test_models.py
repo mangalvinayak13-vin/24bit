@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 
 from btcvol import evaluate, features, models, sources
 
@@ -166,3 +167,26 @@ def test_tomorrow_gets_a_real_forecast(name):
     """Tomorrow's own volatility is unknown, and that must not empty the forecast."""
     _, vol, _, _ = evaluate.forecast_tomorrow(models.MODELS[name], fake_days(), SETTINGS[name], [0])
     assert 0.001 < vol < 1
+
+
+def test_tweak_changes_only_the_named_weights():
+    net = models.SmallLSTM(3, 5)
+    before = {name: weight.detach().clone() for name, weight in net.named_parameters()}
+    models.tweak_weights(net, [{"part": "bias keep", "plus": 1.0}, {"part": "output", "times": 0.5}])
+    for name, weight in net.named_parameters():
+        change = (weight - before[name]).detach()
+        if name == "lstm.bias_ih_l0":
+            assert change.tolist() == pytest.approx([0] * 5 + [1] * 5 + [0] * 10, abs=1e-6)
+        elif name == "output.weight":
+            torch.testing.assert_close(weight, before[name] * 0.5)
+        else:
+            assert (change == 0).all()
+
+
+def test_tweaking_by_nothing_changes_nothing():
+    days = fake_days()
+    usable = evaluate.usable_days(days)
+    plain = models.lstm(days, usable[:300], usable[300:310], SETTINGS["lstm"], 0)
+    same = models.lstm(days, usable[:300], usable[300:310],
+                       {**SETTINGS["lstm"], "after_training": [{"part": "all", "times": 1.0}]}, 0)
+    assert plain.equals(same)

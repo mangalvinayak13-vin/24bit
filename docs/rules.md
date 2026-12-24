@@ -174,3 +174,14 @@ runs count.
 ## Added on 25 December, after the results
 - **Number of ideas:** the planned test breaks when some ideas are terrible, so we also divide each
   gain by its own uncertainty. This was added after seeing the problem. Both results are reported.
+
+## An agent that tweaks the LSTM's weights (written before it began)
+An agent proposes a change to the weights, sees the score, and proposes the next one.
+- It may change weights before training (where the net starts) or after it: multiply or add to
+  any gate, layer or bias. The same change is used for every month and every seed, because each
+  month trains its own net.
+- It starts from the best LSTM so far and gets at most 30 tries, like every other method.
+- It sees scores for 2022-2024 only. 2025 is hidden from it. It names one final choice, and only
+  that one is scored on 2025.
+- The result counts as an improvement only if it passes the usual rule on 2022-2025 and also
+  improves 2025. Every try is logged and counts towards the number of ideas.
