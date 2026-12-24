@@ -149,7 +149,11 @@ def clock_columns(table, start_hour):
 
 def har_table(days, setting, start_hour, pattern):
     """All inputs of HAR. The row for day t only holds what was known before t."""
-    inputs = har_inputs(np.log(days["vol"]) - pattern, setting["average"])
+    # Optionally measure the past with another step size. The answer stays the 5-minute volatility.
+    measured = np.log(days["vol"])
+    if "measure" in setting:
+        measured = (np.log(days[setting["measure"]]) / 2).ffill(limit=7)
+    inputs = har_inputs(measured - pattern, setting["average"])
     inputs = inputs.join(feature_columns(days, setting.get("features", ()), start_hour))
     if "every_hours" in setting:
         inputs = clock_columns(inputs, start_hour)

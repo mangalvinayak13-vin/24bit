@@ -27,7 +27,7 @@ def main():
         config = yaml.safe_load(file)
     commit = experiments.committed_version()
     first_day = config.get("first_day", "2019-01-01")
-    days = experiments.load_days(first_day=first_day)
+    days = experiments.load_days(first_day=first_day, with_fine=config.get("fine", False))
     extra = experiments.load_all_extra([idea.get("set", {}) for idea in config["ideas"]], first_day)
 
     log, forecasts = [], []
@@ -56,7 +56,8 @@ def main():
             log.append({"number": number, "idea": idea["name"], "keep": keep, "result": reason,
                         "qlike": result["qlike"].mean(), "setting": str(setting)})
             forecasts.append(result)
-            if keep:
+            # In a study every idea is compared with the start, so its members compete.
+            if keep and not config.get("study"):
                 best, best_run = setting, result
     print(f"End: {best_run['qlike'].mean():.4f}  {best}")
     forecasts = pd.concat(forecasts)

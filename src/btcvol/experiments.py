@@ -9,7 +9,7 @@ from datetime import datetime
 import pandas as pd
 import yaml
 
-from btcvol import data, evaluate, models, sources, target
+from btcvol import data, evaluate, fine, models, sources, target
 
 RUNS_DIR = data.PROJECT_DIR / "runs"
 MAX_SETTINGS = 30  # the same limit for every method, see docs/rules.md
@@ -27,9 +27,11 @@ def committed_version():
     return git("rev-parse", "HEAD")
 
 
-def load_days(include_locked=False, first_day=data.FIRST_DAY):
+def load_days(include_locked=False, first_day=data.FIRST_DAY, with_fine=False):
     """The daily Bitcoin table, with the outside information added if it was downloaded."""
     days = target.daily_table(data.load_candles(include_locked, first_day))
+    if with_fine:
+        days = fine.add_fine(days)
     return sources.add_other(days) if sources.DAILY_FILE.exists() else days
 
 

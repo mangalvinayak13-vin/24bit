@@ -65,6 +65,8 @@ def feature_columns(days, names, start_hour=0):
         # Did the day end wilder or calmer than it was on average?
         "last_hours": lambda: {"last_hour": np.log(days["last_hour_var"]) - log_var,
                                "last_6h": np.log(days["last_6h_var"]) - log_var},
+        "last_hours_1m": lambda: {"last_hour_1m": np.log(days["late_1h_1m"]) - log_var,
+                                  "last_6h_1m": np.log(days["late_6h_1m"]) - log_var},
         "fading": lambda: {f"fading_{h}h": np.log(days[f"fading_{h}h_var"]) for h in (2, 8, 24)},
         # HARQ: a few huge returns make the day's volatility an unreliable measurement.
         # The second column lets the fit lean less on today when it was measured badly.
