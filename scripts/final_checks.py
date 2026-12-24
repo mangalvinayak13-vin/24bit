@@ -4,6 +4,7 @@ Run:  python scripts/final_checks.py remove     which parts are not needed?
       python scripts/final_checks.py earlier    the same choices with earlier years only
       python scripts/final_checks.py luck       could the best of so many ideas be luck?
       python scripts/final_checks.py rivals     against round 1 and DVOL alone
+      python scripts/final_checks.py averages   does mixing in another model help?
 """
 
 import argparse
@@ -109,6 +110,19 @@ def luck(config):
               f"and this much {chance:.1%} of the time")
 
 
+def averages(config):
+    """Half our model, half another one. Models that make different mistakes can cancel them out."""
+    ours = experiments.load_run(config["frozen_run"])
+    print(f"Ours {ours['qlike'].mean():.4f}")
+    for name in config["mix_with"]:
+        run = experiments.load_run(name)
+        other = run[run["setting"] == run.groupby("setting")["qlike"].mean().idxmin()]  # its best one
+        other = evaluate.average_forecasts([part for _, part in other.groupby("seed")])
+        mixed = evaluate.average_forecasts([ours, other])
+        keep, reason = evaluate.keep_idea(ours, mixed)
+        print(f"  {'KEEP' if keep else 'drop'}  with {name:<18} (alone {other['qlike'].mean():.4f})  {reason}")
+
+
 def rivals(pool, config):
     best = experiments.load_run(config["frozen_run"])
     base = {"window": 1095, "average": "vol"}
@@ -124,12 +138,12 @@ def rivals(pool, config):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("check", choices=["remove", "earlier", "luck", "rivals"])
+    parser.add_argument("check", choices=["remove", "earlier", "luck", "rivals", "averages"])
     parser.add_argument("--config", default="final_checks")
     options = parser.parse_args()
     check, config = options.check, read_config(options.config)
-    if check == "luck":
-        luck(config)
+    if check in ("luck", "averages"):
+        {"luck": luck, "averages": averages}[check](config)
         return
     # The candidate, or the ideas it came from, may use extra examples.
     wanted = [experiments.load_result(config["candidate"])[0]]

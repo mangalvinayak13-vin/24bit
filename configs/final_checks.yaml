@@ -6,4 +6,6 @@ settings_run: har_settings
 idea_lists: [har_ideas, har_fading, har_information, har_more_data]
 # Every round 2 run, for the correction for the number of ideas.
 round_2_runs: [har_settings, har_ideas, har_fading, har_information, har_more_data, har_2017, har_interval,
-               trees, lstm_ideas, lstm_information, lstm_more_data, lstm_2017, lstm_settings, frozen, frozen_12h]
+               trees, lstm_ideas, lstm_information, lstm_more_data, lstm_2017, lstm_settings, lstm_loss, frozen, frozen_12h]
+# Other models to average with ours.
+mix_with: [lstm_more_data, lstm_2017, lstm_settings, trees]
