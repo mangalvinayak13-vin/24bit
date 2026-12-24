@@ -61,8 +61,9 @@ Round 1 (above) is finished and lives in `main`. Round 2 tries to improve it in 
 ## What stays the same
 - The target and the scores: next day's 5-minute realised volatility, QLIKE first, RMSE second.
   Finer data may be used as an input, never to change what is scored.
-- Walk-forward by month, 2022-2025 for every choice, the same days for every method, at most 10
-  settings per method per search, 5 seeds for anything random.
+- Walk-forward by month, 2022-2025 for every choice, the same days for every method, at most 30
+  settings per method per search (the same limit for all, HAR included), 5 seeds for anything
+  random. Round 1 allowed 10.
 
 ## What data may be used for
 - **2022-2025:** choosing.
@@ -76,19 +77,54 @@ Many ideas will be tried, and some will look good by luck. So an idea stays only
 2. it falls in at least 3 of the 4 years (HAR and other models without randomness), or for at
    least 4 of 5 seeds (models with randomness).
 
+Each idea is tested on both HAR and the LSTM when it can be used by both. The 1% must hold for
+the average of the 5 seeds.
+
 To see how often luck passes this rule, we also feed HAR columns of pure random numbers.
 Every idea tried is recorded in `docs/decisions.md`, including failures.
 
+## What each forecast may use
+- Only facts published before the forecast day begins at 00:00 UTC.
+- US markets close at 20:00 or 21:00 UTC, so that day's close is known. At weekends and holidays
+  the last published value is the newest fact there is, so it is used. This is not filling in.
+- Figures published with a delay are used only from their publication day.
+- The calendar and announced dates are known in advance. Emergency meetings are not, so they are
+  left out.
+- If a source starts late, the model using it trains only on days where it exists. History is
+  never invented. Both versions are scored on the same days.
+
 ## The ideas, in the order they will be tried
-1. **Interval:** HAR inputs measured from 1 second to 30 minutes, and noise-corrected versions.
-2. **Stronger HAR:** separate Saturday and Sunday switches; up-moves and down-moves apart; jumps;
-   the last hours of the day; less trust in days that were measured badly (HARQ); number of
-   trades; share of aggressive buying; giving recent years more weight.
-3. **New information:** DVOL (options market forecast); funding rate; open interest; dates of US
-   inflation and interest-rate news.
-4. **More coins:** train on several coins together.
-5. **Models:** boosted trees; LSTM trained on QLIKE; larger LSTMs; average of the best models.
-6. **Final checks:** compare with DVOL as a rival, test whether the best result survives a
-   correction for the number of ideas tried, then freeze the model and start the live log.
+This order was updated before any round 2 test was run. It replaces the first version, which
+began with the interval study.
+
+1. **Stronger HAR**
+   1. settings: training window, how to average, more weight on recent years
+   2. separate Saturday and Sunday switches in place of the weekend switch
+   3. weekday-adjusted volatility: remove the usual weekday pattern before averaging
+   4. US holidays (the day being forecast is one)
+   5. up-moves and down-moves apart
+   6. jumps
+   7. the last hours of the day
+   8. HARQ: less trust in days that were measured badly
+   9. number of trades
+   10. share of aggressive buying
+   11. a longer memory (90 days)
+   12. fitting HAR on QLIKE directly
+   13. placebo: columns of random numbers, both unrelated from day to day and slow-moving
+2. **New information:** DVOL; funding rate; open interest; US inflation and interest-rate dates;
+   VIX; the US dollar.
+3. **More to learn from:** training from August 2017; training on several coins together.
+4. **Models:** boosted trees; LSTM trained on QLIKE; larger and longer-trained LSTMs; the
+   average of the best models; a range and the chance of a WILD day.
+5. **Interval study:** inputs measured from 1 second to 30 minutes.
+6. **Final checks:** DVOL as a rival; a correction for the number of ideas tried; repeating the
+   choice with earlier years only; removing each part in turn; a separate code review. Then
+   freeze the model and start the live log.
 
 An idea that is kept stays in while the next is tried.
+
+## Choosing the final model
+- The lowest 2022-2025 QLIKE wins, but a simpler model within 1% of it is preferred.
+- "Simpler" means, in order: HAR, boosted trees, one LSTM, an average of several models.
+- A chance is honest if things said to happen 30% of the time happen about 30% of the time. The
+  ranges are built only from errors on earlier unseen months.
