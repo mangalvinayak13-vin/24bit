@@ -35,8 +35,38 @@
 - So: probably better, not proven
 - Most of the lead comes from Saturdays
 
-**Slide 8. What I learned**
-- A simple model with the right clue (weekends) gets most of the way
+# Round 2
+
+**Slide 8. What was the simple model missing?** (chart `8_round_2_steps.png`)
+- Same test, same days, stricter rule: an idea stays only if it cuts the error by 1% and helps in 3 of 4 years
+- The biggest gains: Saturday and Sunday apart, the last hours of the day, and the options market
+- Say: "Better information beat a bigger model."
+
+**Slide 9. The new score** (chart `7_scores_round_2.png`)
+- 2022-2025: 0.227, against 0.290 and 0.278 in round 1. Lower is better
+- The 95% range of the lead excludes zero against both
+- It also beats the options market's own forecast (0.325)
+
+**Slide 10. What did not work**
+- Prices every second, five other coins, history from 2017, boosted trees
+- An example every hour: 24 times the examples, but they overlap, so little new to learn
+- More data made the neural net worse, not better
+
+**Slide 11. Am I fooling myself?**
+- Random numbers passed my rule about 1 time in 70
+- Choosing with earlier years only keeps about 80% of the gain. The rest was hindsight
+- A separate review rebuilt the model from the rules, got the same score, and found one data mistake, now fixed
+
+**Slide 12. An honest forecast** (chart `9_honest_chances.png`)
+- It gives a range and a chance: "80% range 2.5% to 4.6%, chance of a WILD day 67%"
+- The 80% range held on 79% of days. Sudden shocks are still missed
+
+**Slide 13. The only test that cannot be cheated**
+- Every forecast is saved before its day begins, in `docs/live_log.csv`
+- 2026 was already used in round 1, so only new days count from now on
+
+**Slide 14. What I learned**
+- A simple model with the right clues beat a neural net
+- Most ideas fail, and writing them down is part of the result
 - Test for leaks when a result looks too good
-- Next: give HAR separate Saturday and Sunday switches, and test on 2027 data
-- Demo: run `python scripts/predict.py`
+- Demo: `python scripts/live.py --score`
