@@ -10,6 +10,7 @@ SETTINGS = {
     "ewma": {"decay": 0.8},
     "garch": {"window": None, "dist": "t"},
     "har": {"window": None, "average": "log", "features": FEATURES},
+    "lstm": {"hidden": 8, "lr": 0.01, "epochs": 2, "features": FEATURES},
 }
 
 
@@ -70,3 +71,17 @@ def test_har_recovers_a_known_line():
     days = pd.DataFrame({"vol": np.exp(log_vol)}, index=index)
     forecast = models.har(days, index[30:80], index[80:90], {"window": None, "average": "log"}, 0)
     np.testing.assert_allclose(forecast, np.log(days["vol"]).loc[forecast.index], atol=1e-6)
+
+
+def test_lstm_window_ends_the_day_before():
+    index = pd.date_range("2021-01-01", periods=60, freq="D")
+    inputs = pd.DataFrame({"position": np.arange(60.0)}, index=index)
+    window = models.make_windows(inputs, index[[40]])
+    assert window[0, :, 0].tolist() == list(range(10, 40))
+
+
+def test_lstm_gives_the_same_answer_for_the_same_seed():
+    days = fake_days()
+    usable = evaluate.usable_days(days)
+    runs = [models.lstm(days, usable[:300], usable[300:310], SETTINGS["lstm"], seed) for seed in (1, 1, 2)]
+    assert runs[0].equals(runs[1]) and not runs[0].equals(runs[2])

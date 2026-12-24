@@ -16,6 +16,7 @@ forecasts are needed to measure the bias. A forecast for day t uses days before 
 
 import numpy as np
 import pandas as pd
+import torch
 from scipy.optimize import minimize
 from scipy.signal import lfilter
 from scipy.special import gammaln
@@ -140,4 +141,67 @@ def har(days, train_days, forecast_days, setting, seed):
     return inputs.loc[fit_days.append(forecast_days)] @ weights
 
 
-MODELS = {"last_value": last_value, "ewma": ewma, "garch": garch, "har": har}
+# ---------- LSTM ----------
+
+LOOKBACK = 30  # days the LSTM reads, the same reach as HAR
+
+
+class SmallLSTM(torch.nn.Module):
+    """Reads the days one by one, keeps a small memory, then outputs one number."""
+
+    def __init__(self, n_inputs, hidden):
+        super().__init__()
+        self.lstm = torch.nn.LSTM(n_inputs, hidden, batch_first=True)
+        self.output = torch.nn.Linear(hidden, 1)
+
+    def forward(self, x):
+        memory, _ = self.lstm(x)
+        return self.output(memory[:, -1]).squeeze(1)  # use the memory after the last day
+
+
+def lstm_inputs(days, last_train_day, features=()):
+    """One row per day, scaled so that each column has mean 0 and spread 1."""
+    table = pd.DataFrame({"log_vol": np.log(days["vol"])})
+    for name in features:
+        table[name] = extra_features(days)[name]
+    # Mean and spread come from training days only. Using all days would be a leak.
+    training = table.loc[:last_train_day]
+    table = (table - training.mean()) / training.std()
+    # A missing day repeats the last known value. Before any value exists, use the average (0).
+    return table.ffill().fillna(0)
+
+
+def make_windows(inputs, wanted_days):
+    """For each wanted day t, stack the 30 days t-30 ... t-1. Day t itself is not included."""
+    values = inputs.to_numpy(dtype=np.float32)
+    positions = inputs.index.get_indexer(wanted_days)
+    return torch.from_numpy(np.stack([values[p - LOOKBACK:p] for p in positions]))
+
+
+def lstm(days, train_days, forecast_days, setting, seed):
+    """Train a small LSTM and return its forecasts."""
+    torch.manual_seed(seed)   # same seed, same result
+    torch.set_num_threads(1)  # many tests run side by side, so each uses one core
+
+    inputs = lstm_inputs(days, train_days[-1], setting.get("features", ()))
+    x = make_windows(inputs, train_days)
+    log_vol = np.log(days.loc[train_days, "vol"])
+    centre, spread = log_vol.mean(), log_vol.std()
+    y = torch.tensor(((log_vol - centre) / spread).to_numpy(dtype=np.float32))
+
+    net = SmallLSTM(x.shape[2], setting["hidden"])
+    optimiser = torch.optim.Adam(net.parameters(), lr=setting["lr"])
+    for _ in range(setting["epochs"]):
+        for batch in torch.randperm(len(x)).split(64):
+            loss = torch.mean((net(x[batch]) - y[batch]) ** 2)
+            optimiser.zero_grad()
+            loss.backward()
+            optimiser.step()
+
+    all_days = train_days.append(forecast_days)
+    with torch.no_grad():
+        forecast = net(make_windows(inputs, all_days)).numpy().astype(float)
+    return pd.Series(forecast * spread + centre, index=all_days)
+
+
+MODELS = {"last_value": last_value, "ewma": ewma, "garch": garch, "har": har, "lstm": lstm}

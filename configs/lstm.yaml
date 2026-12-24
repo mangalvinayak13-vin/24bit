@@ -1,0 +1,19 @@
+# Stage 3: tune the LSTM on 2022-2025, with past volatility as its only input.
+name: lstm
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  lstm:             # hidden: size of the memory. lr: learning speed. epochs: passes over the data
+    seeds: [0, 1, 2, 3, 4]
+    settings:
+      - {hidden: 8, lr: 0.003, epochs: 15}
+      - {hidden: 8, lr: 0.003, epochs: 40}
+      - {hidden: 8, lr: 0.01, epochs: 15}
+      - {hidden: 16, lr: 0.003, epochs: 15}
+      - {hidden: 16, lr: 0.003, epochs: 40}
+      - {hidden: 16, lr: 0.01, epochs: 15}
+      - {hidden: 32, lr: 0.001, epochs: 15}
+      - {hidden: 32, lr: 0.001, epochs: 40}
+      - {hidden: 32, lr: 0.003, epochs: 15}
+      - {hidden: 32, lr: 0.003, epochs: 40}
