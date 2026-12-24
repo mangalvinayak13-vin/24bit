@@ -24,10 +24,12 @@ def git(*words):
 
 
 def run_job(job):
-    """One model, one setting, one seed, over all months. Jobs run side by side."""
-    config, days, name, number, setting, seed = job
-    result = evaluate.walk_forward(models.MODELS[name], days, setting, seed,
-                                   config["first_month"], config["last_month"])
+    """One model, one setting, one seed, one month. Jobs run side by side.
+
+    Every month is trained from scratch, so the order of the jobs does not matter.
+    """
+    days, name, number, setting, seed, month = job
+    result = evaluate.walk_forward(models.MODELS[name], days, setting, seed, month, month)
     result.insert(0, "model", name)
     result.insert(1, "setting", number)
     result.insert(2, "seed", seed)
@@ -38,6 +40,18 @@ def check_final_run(name):
     """The locked data may be used once only."""
     if list(RUNS_DIR.glob(f"*_{name}")):
         raise SystemExit("The final run has already been done. The rules allow it only once.")
+
+
+def load_earlier_run(name, setting):
+    """Forecasts of one setting from the newest run of an earlier experiment.
+
+    The same settings and seed always give the same forecasts, so a feature test can
+    reuse the "without" half from the test before it instead of computing it again.
+    """
+    folder = sorted(RUNS_DIR.glob(f"*_{name}"))[-1]
+    old = pd.read_csv(folder / "forecasts.csv", index_col="day", parse_dates=["day"])
+    print(f"Reusing setting {setting} of runs/{folder.name} as 'without'")
+    return old[old["setting"] == setting].assign(setting=0)
 
 
 def print_feature_verdict(forecasts):
@@ -71,11 +85,13 @@ def main():
             raise SystemExit(f"{name} has more than {MAX_SETTINGS} settings.")
 
     days = target.daily_table(data.load_candles(include_locked=is_final))
-    jobs = [(config, days, name, number, setting, seed)
+    months = pd.period_range(config["first_month"], config["last_month"], freq="M")
+    jobs = [(days, name, number, setting, seed, month)
             for name, options in config["models"].items()
             for number, setting in enumerate(options["settings"])
-            for seed in options.get("seeds", [0])]
-    print(f"{config['name']}: {len(jobs)} walk-forward tests, "
+            for seed in options.get("seeds", [0])
+            for month in months]
+    print(f"{config['name']}: {len(jobs)} monthly fits, "
           f"{config['first_month']} to {config['last_month']}")
     with ProcessPoolExecutor() as pool:
         forecasts = pd.concat(pool.map(run_job, jobs))
@@ -107,6 +123,9 @@ def main():
         for row in table.itertuples():
             print(f"  QLIKE {row.qlike:.4f}  RMSE {row.rmse:.4f}  {options['settings'][row.setting]}")
     if config.get("feature_test"):
+        if "without_run" in config:
+            earlier = load_earlier_run(config["without_run"], config["without_setting"])
+            forecasts = pd.concat([earlier, forecasts.assign(setting=1)])
         print_feature_verdict(forecasts)
     print(f"\nSaved in runs/{folder.name}")
 

@@ -1,0 +1,17 @@
+# Stage 3: does trading volume help? Weekend and negative return were kept for both models,
+# and daily return for HAR only. "Without" is setting 1 of the previous feature test.
+name: feature_4_volume
+feature_test: true
+without_run: feature_3_negative_return
+without_setting: 1
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  har:
+    settings:
+      - {window: null, average: vol, features: [weekend, daily_return, negative_return, volume]}
+  lstm:
+    seeds: [0, 1, 2, 3, 4]
+    settings:
+      - {hidden: 32, lr: 0.003, epochs: 40, features: [weekend, negative_return, volume]}
