@@ -154,6 +154,8 @@ def har_table(days, setting, start_hour, pattern):
     if "measure" in setting:
         measured = (np.log(days[setting["measure"]]) / 2).ffill(limit=7)
     inputs = har_inputs(measured - pattern, setting["average"])
+    if setting.get("only_features"):
+        inputs = inputs[[]]  # for rivals that ignore past volatility, such as DVOL alone
     inputs = inputs.join(feature_columns(days, setting.get("features", ()), start_hour))
     if "every_hours" in setting:
         inputs = clock_columns(inputs, start_hour)
