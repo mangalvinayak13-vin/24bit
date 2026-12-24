@@ -12,11 +12,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 
-from btcvol.data import DATA_DIR, fetch
+from btcvol.data import DATA_DIR, PROJECT_DIR, fetch
 
 RAW_DIR = DATA_DIR / "raw_other"
 DAILY_FILE = DATA_DIR / "other_daily.csv"
 EVENTS_FILE = DATA_DIR / "us_events.csv"
+RATE_DATES_FILE = PROJECT_DIR / "configs" / "us_rate_dates.txt"
 FUTURES_URL = "https://data.binance.vision/data/futures/um"
 
 
@@ -125,13 +126,10 @@ def inflation_dates(last_day):
     return days[~(days.diff().shift(-1) < pd.Timedelta(days=12))].tolist()
 
 
-def interest_rate_dates(last_day):
-    """Days of planned Federal Reserve decisions, from its own calendar."""
-    page = fetch_once("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
-                      f"fomc-{last_day:%Y-%m-%d}.html").decode()
-    days = sorted(set(pd.to_datetime(re.findall(r"fomcpresconf(20\d{6})", page))))
-    # Two emergency meetings in March 2020 were not announced in advance.
-    return [day for day in days if day not in pd.to_datetime(["2020-03-03", "2020-03-15"])]
+def interest_rate_dates():
+    """Days of planned US interest-rate decisions. The list is kept in configs/."""
+    lines = RATE_DATES_FILE.read_text().splitlines()
+    return [pd.Timestamp(line) for line in lines if not line.startswith("#")]
 
 
 # ---------- save and load ----------
@@ -149,7 +147,7 @@ def download_other(last_day):
     table.index.name = "day"
     table.to_csv(DAILY_FILE)
     events = [(day, "inflation") for day in inflation_dates(last_day)]
-    events += [(day, "interest_rate") for day in interest_rate_dates(last_day)]
+    events += [(day, "interest_rate") for day in interest_rate_dates()]
     pd.DataFrame(events, columns=["day", "event"]).to_csv(EVENTS_FILE, index=False)
     return table.apply(lambda column: f"{column.first_valid_index():%Y-%m-%d}, {column.count()} values")
 
