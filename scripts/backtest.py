@@ -4,37 +4,12 @@ Run:  python scripts/backtest.py configs/baselines.yaml
 """
 
 import argparse
-import json
-import subprocess
-from concurrent.futures import ProcessPoolExecutor
-from datetime import datetime
 
 import pandas as pd
 import yaml
 
-from btcvol import data, evaluate, models, target
-
-RUNS_DIR = data.PROJECT_DIR / "runs"
-MAX_SETTINGS = 10  # the same limit for every method, see docs/rules.md
-
-
-def git(*words):
-    return subprocess.run(["git", *words], cwd=data.PROJECT_DIR, capture_output=True,
-                          text=True, check=True).stdout.strip()
-
-
-def run_job(job):
-    """One model, one setting, one seed, one month. Jobs run side by side.
-
-    Every month is trained from scratch, so the order of the jobs does not matter.
-    """
-    days, name, number, setting, seed, month = job
-    result = evaluate.walk_forward(models.MODELS[name], days, setting, seed, month, month)
-    result.insert(0, "model", name)
-    result.insert(1, "setting", number)
-    result.insert(2, "seed", seed)
-    return result
-
+from btcvol import evaluate, experiments
+from btcvol.experiments import MAX_SETTINGS, RUNS_DIR
 
 def check_final_run(name):
     """The locked data may be used once only."""
@@ -86,10 +61,7 @@ def main():
     with open(path) as file:
         config = yaml.safe_load(file)
 
-    # The run records the git commit, which is only true if everything is committed.
-    if git("status", "--porcelain"):
-        raise SystemExit("Please commit your changes first, so this run can be repeated.")
-    commit = git("rev-parse", "HEAD")
+    commit = experiments.committed_version()
     is_final = config.get("final", False)
     if is_final:
         check_final_run(config["name"])
@@ -97,17 +69,14 @@ def main():
         if len(options["settings"]) > MAX_SETTINGS:
             raise SystemExit(f"{name} has more than {MAX_SETTINGS} settings.")
 
-    days = target.daily_table(data.load_candles(include_locked=is_final))
-    months = pd.period_range(config["first_month"], config["last_month"], freq="M")
-    jobs = [(days, name, number, setting, seed, month)
+    days = experiments.load_days(is_final, config.get("first_day", "2019-01-01"))
+    print(f"{config['name']}: {config['first_month']} to {config['last_month']}")
+    with experiments.start_pool(days) as pool:
+        forecasts = pd.concat([
+            experiments.run_setting(pool, name, number, setting, options.get("seeds", [0]),
+                                    config["first_month"], config["last_month"])
             for name, options in config["models"].items()
-            for number, setting in enumerate(options["settings"])
-            for seed in options.get("seeds", [0])
-            for month in months]
-    print(f"{config['name']}: {len(jobs)} monthly fits, "
-          f"{config['first_month']} to {config['last_month']}")
-    with ProcessPoolExecutor() as pool:
-        forecasts = pd.concat(pool.map(run_job, jobs))
+            for number, setting in enumerate(options["settings"])])
 
     # One score per model, setting and seed.
     groups = forecasts.groupby(["model", "setting", "seed"], sort=False)
@@ -117,17 +86,6 @@ def main():
         "days": len(g),
     })).reset_index()
     scores["days"] = scores["days"].astype(int)
-
-    folder = RUNS_DIR / f"{datetime.now():%Y-%m-%d_%H%M%S}_{config['name']}"
-    folder.mkdir(parents=True)  # stops if the folder exists, so old runs are never changed
-    (folder / "settings.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
-    info = {"commit": commit, "config_file": path,
-            "seeds": {name: options.get("seeds", [0]) for name, options in config["models"].items()},
-            "last_candle": str(days.index[-1].date())}
-    (folder / "info.json").write_text(json.dumps(info, indent=2))
-    scores.to_csv(folder / "scores.csv", index=False)
-    forecasts.index.name = "day"
-    forecasts.to_csv(folder / "forecasts.csv")
 
     # Average over seeds, then show the settings of each model from best to worst.
     average = scores.groupby(["model", "setting"], sort=False)[["qlike", "rmse"]].mean().reset_index()
@@ -139,11 +97,13 @@ def main():
     if config.get("feature_test"):
         if "without_run" in config:
             earlier = load_earlier_run(config["without_run"], config["without_setting"])
-            forecasts = pd.concat([earlier, forecasts.assign(setting=1)])
-        print_feature_verdict(forecasts)
+            print_feature_verdict(pd.concat([earlier, forecasts.assign(setting=1)]))
+        else:
+            print_feature_verdict(forecasts)
     if is_final:
         print_final_verdict(forecasts)
-    print(f"\nSaved in runs/{folder.name}")
+    forecasts.index.name = "day"
+    experiments.save_run(config["name"], config, commit, {"scores": scores, "forecasts": forecasts})
 
 
 if __name__ == "__main__":
