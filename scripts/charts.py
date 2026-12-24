@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from btcvol import data, evaluate, target
+from btcvol import data, evaluate, experiments, target
 
 CHARTS_DIR = data.PROJECT_DIR / "docs" / "charts"
 INK, SOFT, GRID = "#191919", "#666666", "#e4e4e4"
@@ -121,6 +121,66 @@ def verdict_chart(pairs):
     save(figure, "6_verdict.png")
 
 
+# ---------- round 2 ----------
+
+def steps_chart(steps):
+    """How each kept idea lowered the error. steps: list of (label, QLIKE)."""
+    figure, axis = new_chart("Round 2: five ideas and a shorter memory took HAR from 0.290 to 0.227", left=0.30)
+    names, values = zip(*steps)
+    bars = axis.barh(names, values, height=0.5, color=[OTHER] + [HAR] * (len(steps) - 1))
+    axis.bar_label(bars, fmt="%.3f", padding=6, color=INK)
+    axis.invert_yaxis()
+    axis.tick_params(axis="y", length=0, labelcolor=INK)
+    axis.set_xlabel("QLIKE error on 2022-2025 (lower is better)")
+    axis.grid(axis="x", color=GRID)
+    save(figure, "8_round_2_steps.png")
+
+
+def honest_chart(forecasts, days):
+    """Do things said to happen 30% of the time really happen 30% of the time?"""
+    figure, axis = new_chart("The chance of a WILD day can be taken at its word")
+    wild_from = pd.Series([cut[1] for cut in evaluate.past_cutoffs(days, forecasts.index)], index=forecasts.index)
+    result = evaluate.ranges_and_chances(forecasts, wild_from)
+    happened = np.exp(forecasts["actual_log_vol"].loc[result.index]) > wild_from.loc[result.index]
+    group = pd.cut(result["wild_chance"], [0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 1], include_lowest=True)
+    table = pd.DataFrame({"said": result["wild_chance"], "happened": happened}).groupby(group, observed=True)
+    said, real, count = table["said"].mean() * 100, table["happened"].mean() * 100, table.size()
+    axis.plot([0, 100], [0, 100], color=SOFT, linewidth=1.5, linestyle=(0, (6, 4)))
+    axis.text(63, 58, "perfectly honest", color=SOFT)
+    axis.plot(said, real, "o-", color=HAR, linewidth=2, markersize=12, markeredgecolor="white", markeredgewidth=2)
+    for x, y, n in list(zip(said, real, count))[2:]:  # the first two would sit on top of each other
+        axis.annotate(f"{n} days", (x, y), xytext=(12, -20), textcoords="offset points", color=INK)
+    axis.set(xlim=(0, 100), ylim=(0, 100), xlabel="Chance of a WILD day the model gave (%)",
+             ylabel="How often it was WILD (%)")
+    axis.grid(color=GRID)
+    save(figure, "9_honest_chances.png")
+
+
+def round_2_charts(days, base, har_old, lstm_old):
+    settings, ideas, info = [experiments.load_run(n) for n in ("har_settings", "har_ideas", "har_information")]
+    frozen = experiments.load_run("frozen_12h")
+    score = lambda run, number: run.loc[run["setting"] == number, "qlike"].mean()
+    steps_chart([
+        ("Round 1 HAR", har_old["qlike"].mean()),
+        ("Only the last 3 years", score(ideas, 0)),
+        ("+ Saturday and Sunday apart", score(ideas, 1)),
+        ("+ last hours of the day", score(ideas, 6)),
+        ("+ less trust in odd days (HARQ)", score(ideas, 7)),
+        ("+ aggressive buying", score(ideas, 9)),
+        ("+ DVOL, the options market", score(info, 1)),
+        ("+ open interest", score(info, 3)),
+        ("+ example every 12 h, 3 parts out", frozen["qlike"].mean()),
+    ])
+    honest_chart(frozen, days)
+    score_chart([
+        ("Last value", pick(base, "last_value", 0), OTHER),
+        ("DVOL + weekend switches", experiments.load_run("rival_dvol"), OTHER),
+        ("Round 1: HAR + 4 features", har_old, OTHER),
+        ("Round 1: LSTM + 2 features", lstm_old, LSTM),
+        ("Round 2: HAR + 6 inputs", frozen, HAR),
+    ], "Round 2 on 2022-2025: a better-informed simple model beats the neural net", "7_scores_round_2.png")
+
+
 def main():
     CHARTS_DIR.mkdir(parents=True, exist_ok=True)
     days = target.daily_table(data.load_candles(include_locked=True))
@@ -149,6 +209,7 @@ def main():
     ], "2026, locked away until every choice was made", "4_scores_2026.png")
     forecast_chart(lstm_new)
     verdict_chart([("2022-2025", har_old, lstm_old), ("2026 (locked)", har_new, lstm_new)])
+    round_2_charts(days, base, har_old, lstm_old)
     print(f"Saved {len(list(CHARTS_DIR.glob('*.png')))} charts in docs/charts/")
 
 
