@@ -125,7 +125,7 @@ def verdict_chart(pairs):
 
 def steps_chart(steps):
     """How each kept idea lowered the error. steps: list of (label, QLIKE)."""
-    figure, axis = new_chart("Round 2: five ideas and a shorter memory took HAR from 0.290 to 0.227", left=0.30)
+    figure, axis = new_chart("Round 2: idea by idea, HAR's error fell from 0.290 to 0.227", left=0.30)
     names, values = zip(*steps)
     bars = axis.barh(names, values, height=0.5, color=[OTHER] + [HAR] * (len(steps) - 1))
     axis.bar_label(bars, fmt="%.3f", padding=6, color=INK)
@@ -138,7 +138,7 @@ def steps_chart(steps):
 
 def honest_chart(forecasts, days):
     """Do things said to happen 30% of the time really happen 30% of the time?"""
-    figure, axis = new_chart("The chance of a WILD day can be taken at its word")
+    figure, axis = new_chart("The model's chance of a WILD day is close to what really happens")
     wild_from = pd.Series([cut[1] for cut in evaluate.past_cutoffs(days, forecasts.index)], index=forecasts.index)
     result = evaluate.ranges_and_chances(forecasts, wild_from)
     happened = np.exp(forecasts["actual_log_vol"].loc[result.index]) > wild_from.loc[result.index]
@@ -146,10 +146,11 @@ def honest_chart(forecasts, days):
     table = pd.DataFrame({"said": result["wild_chance"], "happened": happened}).groupby(group, observed=True)
     said, real, count = table["said"].mean() * 100, table["happened"].mean() * 100, table.size()
     axis.plot([0, 100], [0, 100], color=SOFT, linewidth=1.5, linestyle=(0, (6, 4)))
-    axis.text(63, 58, "perfectly honest", color=SOFT)
+    axis.text(89, 84, "perfectly honest", color=SOFT)
     axis.plot(said, real, "o-", color=HAR, linewidth=2, markersize=12, markeredgecolor="white", markeredgewidth=2)
     for x, y, n in list(zip(said, real, count))[2:]:  # the first two would sit on top of each other
-        axis.annotate(f"{n} days", (x, y), xytext=(12, -20), textcoords="offset points", color=INK)
+        axis.annotate(f"{n} days", (x, y), textcoords="offset points", color=INK,
+                      xytext=(-75, 8) if y > x and x > 50 else (12, -20))
     axis.set(xlim=(0, 100), ylim=(0, 100), xlabel="Chance of a WILD day the model gave (%)",
              ylabel="How often it was WILD (%)")
     axis.grid(color=GRID)
