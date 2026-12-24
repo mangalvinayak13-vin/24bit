@@ -47,3 +47,25 @@ removed, 22 gaps, 13 of 2,914 days dropped. Only one dropped day (2023-03-24) is
 - Daily return only just passed for HAR, with a tiny gain. The rule says keep, so it was kept.
 - **Going into the final run:** HAR with all four features (0.2899) against the LSTM with
   weekend and negative return (0.2780).
+
+## Stage 4: the locked data (2026-01-01 to 2026-12-23, 357 days, run once)
+
+| Method | QLIKE | RMSE |
+|---|---|---|
+| Last value | 0.3507 | 0.4316 |
+| GARCH(1,1) | 0.3488 | 0.4146 |
+| EWMA | 0.2951 | 0.4061 |
+| HAR, volatility only | 0.2534 | 0.3707 |
+| HAR + 4 features | 0.2057 | 0.3116 |
+| LSTM + 2 features (average of 5 seeds) | 0.1800 | 0.2733 |
+
+- **Verdict:** the LSTM beat HAR, by 0.0257 QLIKE (12%). All 5 seeds beat it.
+- **But it could be luck.** The 95% range is -0.0524 to +0.0058, which includes zero. In
+  2022-2025 the lead was 0.0119 with a range of -0.0263 to +0.0055.
+- The leak test was repeated on the exact final models with real 2026 data. It passed.
+- **Where the lead comes from:** mostly Saturdays. Saturday is calmer than Sunday, but HAR has
+  one weekend switch for both. The LSTM was better on 55% of days, so it is not ahead every day.
+- **Not done, on purpose:** giving HAR separate Saturday and Sunday switches. That might close
+  the gap, but the idea came from looking at 2026, so 2026 can no longer test it fairly. It
+  needs new data from 2027.
+- The LSTM drives `predict.py`, as the rules say.

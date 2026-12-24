@@ -1,0 +1,5 @@
+# The model used for daily forecasts: the winner of the final run, trained on all data so far.
+name: predict
+model: lstm
+seeds: [0, 1, 2, 3, 4]
+setting: {hidden: 32, lr: 0.003, epochs: 40, features: [weekend, negative_return]}

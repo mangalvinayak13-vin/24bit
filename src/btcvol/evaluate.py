@@ -102,3 +102,34 @@ def difference_range(difference, block=20, repeats=5000, seed=0):
     starts = random.integers(0, len(values) - block + 1, size=(repeats, n_blocks))
     positions = (starts[:, :, None] + np.arange(block)).reshape(repeats, -1)[:, :len(values)]
     return np.percentile(values[positions].mean(axis=1), [2.5, 97.5])
+
+
+# ---------- tomorrow ----------
+
+def forecast_tomorrow(model, days, setting, seeds):
+    """Train on every past day and forecast the day after the last one.
+
+    Returns the day, the forecast volatility, and the two cut-offs between
+    CALM, NORMAL and WILD, which split the training days into three equal groups.
+    """
+    if np.isnan(days["vol"].iloc[-1]):
+        raise ValueError("The last day has no volatility, so there is nothing to forecast from.")
+    train_days = usable_days(days)
+    tomorrow = days.index[-1] + pd.Timedelta(days=1)
+    # Add an empty row for tomorrow. Models only look at the rows before it.
+    table = days.reindex(days.index.append(pd.DatetimeIndex([tomorrow])))
+    actual = np.log(days.loc[train_days, "vol"])
+    forecasts = []
+    for seed in seeds:
+        raw = model(table, train_days, pd.DatetimeIndex([tomorrow]), setting, seed)
+        train_forecast = raw.drop(tomorrow)
+        log_vol, _ = correct_bias(actual.loc[train_forecast.index], train_forecast, raw.loc[[tomorrow]])
+        forecasts.append(log_vol.iloc[0])
+    # Seeds disagree a little, so use their average.
+    cutoffs = np.quantile(days.loc[train_days, "vol"], [1 / 3, 2 / 3])
+    return tomorrow, np.exp(np.mean(forecasts)), cutoffs
+
+
+def label(vol, cutoffs):
+    """CALM, NORMAL or WILD."""
+    return ["CALM", "NORMAL", "WILD"][int(np.searchsorted(cutoffs, vol))]

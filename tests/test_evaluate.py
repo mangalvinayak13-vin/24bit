@@ -49,3 +49,21 @@ def test_feature_rules():
     old = pd.Series(1.0, index=days)
     assert evaluate.keep_for_har(old, pd.Series([0.9, 0.9, 0.9, 1.1], index=days))[0]
     assert not evaluate.keep_for_har(old, pd.Series([0.1, 0.9, 1.1, 1.1], index=days))[0]
+
+
+def test_forecast_tomorrow_uses_the_last_day():
+    random = np.random.default_rng(0)
+    index = pd.date_range("2021-01-01", periods=100, freq="D")
+    days = pd.DataFrame({"vol": np.exp(random.normal(-3.7, 0.4, 100))}, index=index)
+
+    def same_as_today(table, train_days, forecast_days, setting, seed):
+        return np.log(table["vol"]).shift(1).loc[train_days.append(forecast_days)]
+
+    day, vol, cutoffs = evaluate.forecast_tomorrow(same_as_today, days, {}, [0])
+    assert day == index[-1] + pd.Timedelta(days=1)
+    assert vol == pytest.approx(days["vol"].iloc[-1], rel=0.1)  # only the bias shift differs
+    assert cutoffs[0] < cutoffs[1]
+
+
+def test_labels():
+    assert [evaluate.label(v, [0.02, 0.03]) for v in (0.01, 0.025, 0.05)] == ["CALM", "NORMAL", "WILD"]
