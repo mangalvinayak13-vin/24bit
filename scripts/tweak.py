@@ -29,7 +29,7 @@ def main():
     if (FOLDER / "final.csv").exists():
         raise SystemExit("The final choice was already scored. No more tries.")
 
-    # Cut the table at the end of 2024, so 2025 is not even loaded during the search.
+    # While searching, the table is cut at the end of 2024 before any net sees it.
     days = experiments.load_days()
     if options.final is not None:
         with experiments.start_pool(days) as pool:
