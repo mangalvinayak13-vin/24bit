@@ -1,0 +1,12 @@
+# Round 2, step 2: information from outside the Bitcoin price, for the LSTM.
+name: lstm_information
+model: lstm
+seeds: [0, 1, 2, 3, 4]
+start_after: lstm_ideas
+ideas:
+  - {name: DVOL, add: [dvol]}
+  - {name: funding rate, add: [funding]}
+  - {name: open interest, add: [open_interest]}
+  - {name: US inflation and rate dates, add: [news]}
+  - {name: VIX, add: [vix]}
+  - {name: US dollar, add: [dollar]}

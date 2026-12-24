@@ -1,0 +1,8 @@
+# Round 2, step 3: more (or fresher) days to learn from, for the LSTM.
+name: lstm_more_data
+model: lstm
+seeds: [0, 1, 2, 3, 4]
+start_after: lstm_information
+ideas:
+  - {name: only the last 3 years, set: {window: 1095}}
+  - {name: five other coins, set: {coins: true}}

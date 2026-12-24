@@ -1,5 +1,6 @@
 """Running many monthly fits side by side, and saving what came out."""
 
+import ast
 import json
 import subprocess
 from concurrent.futures import ProcessPoolExecutor
@@ -82,15 +83,26 @@ def run_setting(pool, name, number, setting, seeds, first_month, last_month):
     return pd.concat(pool.map(run_job, jobs))
 
 
-def save_run(name, config, commit, tables):
+def save_run(name, config, commit, tables, **info):
     """Write a new folder under runs/. An existing folder is never changed."""
     folder = RUNS_DIR / f"{datetime.now():%Y-%m-%d_%H%M%S}_{name}"
     folder.mkdir(parents=True)
     (folder / "settings.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
-    (folder / "info.json").write_text(json.dumps({"commit": commit}, indent=2))
+    (folder / "info.json").write_text(json.dumps({"commit": commit, **info}, indent=2))
     for file_name, table in tables.items():
         table.to_csv(folder / f"{file_name}.csv")
     print(f"\nSaved in runs/{folder.name}")
+
+
+def load_result(name):
+    """Where an earlier list of ideas ended: its best setting and that setting's forecasts."""
+    folder = sorted(RUNS_DIR.glob(f"????-??-??_??????_{name}"))[-1]
+    kept = pd.read_csv(folder / "ideas.csv", index_col="number").query("keep")
+    forecasts = load_run(name)
+    if len(kept):
+        return ast.literal_eval(kept["setting"].iloc[-1]), forecasts[forecasts["setting"] == kept.index[-1]]
+    info = json.loads((folder / "info.json").read_text())
+    return info["start"], forecasts[forecasts["setting"] == 0]
 
 
 def load_run(name):

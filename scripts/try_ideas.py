@@ -30,18 +30,20 @@ def main():
     days = experiments.load_days(first_day=first_day)
     extra = experiments.load_all_extra([idea.get("set", {}) for idea in config["ideas"]], first_day)
 
-    best = config["start"]
     log, forecasts = [], []
     with experiments.start_pool(days, extra) as pool:
         def run(number, setting):
             return experiments.run_setting(pool, config["model"], number, setting,
                                            config.get("seeds", [0]), "2022-01", "2025-12")
-        if "start_run" in config:
-            # The same settings and seeds always give the same forecasts, so reuse a saved run.
-            earlier = experiments.load_run(config["start_run"])
-            best_run = earlier[earlier["setting"] == config["start_number"]].assign(setting=0)
+        if "start_after" in config:
+            # Begin where an earlier list ended. Its forecasts are reused, because the same
+            # settings and seeds always give the same forecasts.
+            best, best_run = experiments.load_result(config["start_after"])
+            best_run = best_run.assign(setting=0)
         else:
+            best = config["start"]
             best_run = run(0, best)
+        start = best
         forecasts.append(best_run)
         print(f"{config['name']}: start {best_run['qlike'].mean():.4f}  {best}", flush=True)
         for number, idea in enumerate(config["ideas"], start=1):
@@ -60,7 +62,7 @@ def main():
     forecasts = pd.concat(forecasts)
     forecasts.index.name = "day"
     experiments.save_run(config["name"], config, commit,
-                         {"ideas": pd.DataFrame(log).set_index("number"), "forecasts": forecasts})
+                         {"ideas": pd.DataFrame(log).set_index("number"), "forecasts": forecasts}, start=start)
 
 
 if __name__ == "__main__":
