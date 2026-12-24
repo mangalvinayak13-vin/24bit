@@ -72,6 +72,22 @@ def walk_forward(model, days, setting, seed, first_month, last_month):
     return results
 
 
+# ---------- is a feature worth keeping? (docs/rules.md) ----------
+
+def keep_for_lstm(without, with_feature):
+    """Inputs: one QLIKE per seed. Keep if at least 4 of the 5 seeds improve."""
+    better = int((with_feature < without).sum())
+    return better >= 4, f"{better} of {len(without)} seeds improved"
+
+
+def keep_for_har(without, with_feature):
+    """Inputs: one QLIKE per day. Keep if better overall and in at least 3 of the 4 years."""
+    by_year = (with_feature - without).groupby(without.index.year).mean()
+    better = int((by_year < 0).sum())
+    overall = with_feature.mean() - without.mean()
+    return overall < 0 and better >= 3, f"overall {overall:+.4f}, {better} of {len(by_year)} years improved"
+
+
 # ---------- comparing two models ----------
 
 def difference_range(difference, block=20, repeats=5000, seed=0):

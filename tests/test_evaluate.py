@@ -38,3 +38,14 @@ def test_difference_range_contains_the_true_average():
     values = np.random.default_rng(1).normal(0.5, 1, 1000)
     low, high = evaluate.difference_range(values)
     assert low < 0.5 < high
+
+
+def test_feature_rules():
+    old = pd.Series([1.0] * 5)
+    assert evaluate.keep_for_lstm(old, pd.Series([0.9, 0.9, 0.9, 0.9, 1.1]))[0]
+    assert not evaluate.keep_for_lstm(old, pd.Series([0.9, 0.9, 0.9, 1.1, 1.1]))[0]
+
+    days = pd.to_datetime(["2022-06-01", "2023-06-01", "2024-06-01", "2025-06-01"])
+    old = pd.Series(1.0, index=days)
+    assert evaluate.keep_for_har(old, pd.Series([0.9, 0.9, 0.9, 1.1], index=days))[0]
+    assert not evaluate.keep_for_har(old, pd.Series([0.1, 0.9, 1.1, 1.1], index=days))[0]

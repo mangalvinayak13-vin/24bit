@@ -1,0 +1,16 @@
+# Stage 3: does knowing that the target day is a weekend help? First setting: without. Second: with.
+name: feature_1_weekend
+feature_test: true
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  har:
+    settings:
+      - {window: null, average: vol, features: []}
+      - {window: null, average: vol, features: [weekend]}
+  lstm:
+    seeds: [0, 1, 2, 3, 4]
+    settings:
+      - {hidden: 32, lr: 0.003, epochs: 40, features: []}
+      - {hidden: 32, lr: 0.003, epochs: 40, features: [weekend]}

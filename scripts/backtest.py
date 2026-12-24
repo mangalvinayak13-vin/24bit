@@ -40,6 +40,18 @@ def check_final_run(name):
         raise SystemExit("The final run has already been done. The rules allow it only once.")
 
 
+def print_feature_verdict(forecasts):
+    """In a feature test, setting 0 is without the feature and setting 1 is with it."""
+    print()
+    for name, table in forecasts.groupby("model", sort=False):
+        # HAR is judged by day and year, the LSTM by seed.
+        by = table.index if name == "har" else table["seed"]
+        scores = table.groupby([by, "setting"])["qlike"].mean().unstack()
+        rule = evaluate.keep_for_har if name == "har" else evaluate.keep_for_lstm
+        keep, reason = rule(scores[0], scores[1])
+        print(f"{name}: {'KEEP' if keep else 'DROP'} the feature ({reason})")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("config")
@@ -50,6 +62,7 @@ def main():
     # The run records the git commit, which is only true if everything is committed.
     if git("status", "--porcelain"):
         raise SystemExit("Please commit your changes first, so this run can be repeated.")
+    commit = git("rev-parse", "HEAD")
     is_final = config.get("final", False)
     if is_final:
         check_final_run(config["name"])
@@ -79,7 +92,7 @@ def main():
     folder = RUNS_DIR / f"{datetime.now():%Y-%m-%d_%H%M%S}_{config['name']}"
     folder.mkdir(parents=True)  # stops if the folder exists, so old runs are never changed
     (folder / "settings.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
-    info = {"commit": git("rev-parse", "HEAD"), "config_file": path,
+    info = {"commit": commit, "config_file": path,
             "seeds": {name: options.get("seeds", [0]) for name, options in config["models"].items()},
             "last_candle": str(days.index[-1].date())}
     (folder / "info.json").write_text(json.dumps(info, indent=2))
@@ -93,6 +106,8 @@ def main():
         print(f"\n{name}")
         for row in table.itertuples():
             print(f"  QLIKE {row.qlike:.4f}  RMSE {row.rmse:.4f}  {options['settings'][row.setting]}")
+    if config.get("feature_test"):
+        print_feature_verdict(forecasts)
     print(f"\nSaved in runs/{folder.name}")
 
 
