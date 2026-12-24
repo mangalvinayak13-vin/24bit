@@ -1,0 +1,8 @@
+# Round 2, step 3: does history from August 2017 help the LSTM?
+name: lstm_2017
+model: lstm
+seeds: [0, 1, 2, 3, 4]
+first_day: "2017-08-01"
+start_after: lstm_more_data     # that run trained from January 2019
+ideas:
+  - {name: history from August 2017, set: {}}
