@@ -64,17 +64,20 @@ def main():
 
     commit = experiments.committed_version()
     is_final = config.get("final", False)
-    if is_final:
-        check_final_run(config["name"])
     for name, options in config["models"].items():
         if len(options["settings"]) > MAX_SETTINGS:
             raise SystemExit(f"{name} has more than {MAX_SETTINGS} settings.")
 
-    if any("every_hours" in s or "coins" in s for o in config["models"].values() for s in o["settings"]):
-        raise SystemExit("Extra examples are only supported by try_ideas.py")
-    days = experiments.load_days(is_final, config.get("first_day", "2019-01-01"))
+    # Round 2 may report 2026 once more, for its frozen model, marked as seen before.
+    use_locked = is_final or config.get("seen_before", False)
+    if use_locked:
+        check_final_run(config["name"])
+    first_day = config.get("first_day", "2019-01-01")
+    days = experiments.load_days(use_locked, first_day)
+    extra = experiments.load_all_extra(
+        [setting for options in config["models"].values() for setting in options["settings"]], first_day, use_locked)
     print(f"{config['name']}: {config['first_month']} to {config['last_month']}")
-    with experiments.start_pool(days) as pool:
+    with experiments.start_pool(days, extra) as pool:
         forecasts = pd.concat([
             experiments.run_setting(pool, name, number, setting, options.get("seeds", [0]),
                                     config["first_month"], config["last_month"])

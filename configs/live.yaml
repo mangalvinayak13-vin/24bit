@@ -1,0 +1,5 @@
+# The frozen round 2 model, used for live forecasts. Not to be changed after the first live forecast.
+name: live
+model: har
+seeds: [0]
+setting: {window: 1095, average: vol, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}

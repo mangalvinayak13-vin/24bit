@@ -36,21 +36,21 @@ def load_days(include_locked=False, first_day=data.FIRST_DAY, with_fine=False):
 
 
 def load_extra(job):
-    """One extra table to learn from. Never holds locked data."""
-    kind, value, first_day = job
+    """One extra table to learn from."""
+    kind, value, first_day, include_locked = job
     if kind == "hour":
-        table = target.daily_table(data.load_candles(first_day=first_day), start_hour=value)
+        table = target.daily_table(data.load_candles(include_locked, first_day), start_hour=value)
         return kind, value, sources.add_other(table, start_hour=value)
     # Futures, options and US markets are the same for every coin, so the Bitcoin values are used.
-    return kind, 0, sources.add_other(target.daily_table(data.load_candles(first_day=first_day, coin=value)))
+    return kind, 0, sources.add_other(target.daily_table(data.load_candles(include_locked, first_day, coin=value)))
 
 
-def load_all_extra(settings, first_day=data.FIRST_DAY):
+def load_all_extra(settings, first_day=data.FIRST_DAY, include_locked=False):
     """The extra tables needed by a list of settings."""
     every = [setting["every_hours"] for setting in settings if "every_hours" in setting]
-    jobs = [("hour", hour, first_day) for hour in range(1, 24) if any(hour % e == 0 for e in every)]
+    jobs = [("hour", hour, first_day, include_locked) for hour in range(1, 24) if any(hour % e == 0 for e in every)]
     if any(setting.get("coins") for setting in settings):
-        jobs += [("coin", coin, first_day) for coin in data.OTHER_COINS]
+        jobs += [("coin", coin, first_day, include_locked) for coin in data.OTHER_COINS]
     if not jobs:
         return []
     with ProcessPoolExecutor(6) as pool:

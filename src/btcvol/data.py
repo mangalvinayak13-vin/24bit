@@ -3,6 +3,7 @@
 import hashlib
 import http.client
 import io
+import json
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +21,7 @@ RAW_DIR = DATA_DIR / "raw"
 SECONDS_DIR = DATA_DIR / "raw_1s"  # 1-second candles, about 90 MB a month
 
 BASE_URL = "https://data.binance.vision/data/spot"
+LIVE_URL = "https://data-api.binance.vision/api/v3/klines"
 COIN = "BTCUSDT"           # the coin we forecast
 # Large coins that Binance has listed since before 2019.
 OTHER_COINS = ["ETHUSDT", "BNBUSDT", "XRPUSDT", "LTCUSDT", "ADAUSDT"]
@@ -164,6 +166,26 @@ def build_clean_file(coin=COIN):
     candles, removed = clean_candles(raw)
     candles.to_csv(clean_file(coin), index=False)
     return removed
+
+
+def fetch_recent_candles(first_time):
+    """Finished 5-minute candles from first_time until now, from Binance's public data address.
+
+    The daily files appear a few hours after a day ends. This is for the hours before that.
+    """
+    parts = []
+    start = int(first_time.timestamp() * 1000)
+    now = pd.Timestamp.now(tz="UTC")
+    while True:
+        url = f"{LIVE_URL}?symbol={COIN}&interval=5m&startTime={start}&limit=1000"
+        rows = json.loads(fetch(url))
+        parts += rows
+        if len(rows) < 1000:
+            break
+        start = rows[-1][0] + 1
+    table = pd.DataFrame(parts)[list(COLUMNS)].astype(float).rename(columns=COLUMNS)
+    table["time"] = parse_time(table["time"])
+    return table[table["time"] + FIVE_MINUTES <= now]  # the newest candle is still moving
 
 
 # ---------- load ----------
