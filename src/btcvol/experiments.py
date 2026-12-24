@@ -107,8 +107,10 @@ def load_result(name):
         study = yaml.safe_load((folder / "settings.yaml").read_text()).get("study")
         end = kept["qlike"].idxmin() if study else kept.index[-1]
         return ast.literal_eval(kept.loc[end, "setting"]), forecasts[forecasts["setting"] == end]
-    info = json.loads((folder / "info.json").read_text())
-    return info["start"], forecasts[forecasts["setting"] == 0]
+    # Nothing was kept, so it ended where it began.
+    start = json.loads((folder / "info.json").read_text()).get("start")
+    start = start or yaml.safe_load((folder / "settings.yaml").read_text())["start"]
+    return start, forecasts[forecasts["setting"] == 0]
 
 
 def load_run(name):

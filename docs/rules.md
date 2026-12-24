@@ -164,3 +164,9 @@ An idea that is kept stays in while the next is tried.
 - **Ranges and chances:** the errors of the past 365 unseen days (at least 180) are added to the
   forecast. The range holds the middle 80% of the results. The chance of a WILD day is the share of
   results above the WILD cut-off.
+
+## Changes after the code review
+A separate reviewer rebuilt the model from the rules and got the same score, and found no leak. It
+did find that the open interest used was often not the day's last reading, because Binance's files
+are not in time order. That is fixed, and every run that used it is repeated. Only the repeated
+runs count.
