@@ -119,7 +119,18 @@ began with the interval study.
    14. placebo: columns of random numbers, both unrelated from day to day and slow-moving
 2. **New information:** DVOL; funding rate; open interest; US inflation and interest-rate dates;
    VIX; the US dollar.
-3. **More to learn from:** training from August 2017; training on several coins together.
+3. **More to learn from:** training from August 2017; training on several coins together; and
+   shorter training intervals (added before step 3 was tested):
+   - Today there is one training example a day: the past up to midnight, then the next 24 hours.
+     Instead, make one every **12, 6, 3 and 1 hours**. These four are fixed; no others are added.
+     Every example still forecasts the next 24 hours. Only its starting time changes.
+   - Inputs are rebuilt at each starting time from earlier data only. The model is told the time of
+     day and how much of the next 24 hours is a Saturday, a Sunday or a US holiday.
+   - An example whose 24 hours run into the month being forecast is left out.
+   - Bias is measured on midnight examples only. Only the usual UTC days are scored.
+   - The once-a-day LSTM is also run with the same number of training steps, to separate more
+     examples from more training. Each interval counts as one idea.
+   - If two intervals are about equal, the longer one is kept, because it is simpler.
 4. **Models:** boosted trees; LSTM trained on QLIKE; larger and longer-trained LSTMs; the
    average of the best models; a range and the chance of a WILD day.
 5. **Interval study:** inputs measured from 1 second to 30 minutes.
