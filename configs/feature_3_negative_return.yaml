@@ -1,0 +1,16 @@
+# Stage 3: do falls matter more than gains? HAR kept weekend and daily return, the LSTM only weekend.
+name: feature_3_negative_return
+feature_test: true
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  har:
+    settings:
+      - {window: null, average: vol, features: [weekend, daily_return]}
+      - {window: null, average: vol, features: [weekend, daily_return, negative_return]}
+  lstm:
+    seeds: [0, 1, 2, 3, 4]
+    settings:
+      - {hidden: 32, lr: 0.003, epochs: 40, features: [weekend]}
+      - {hidden: 32, lr: 0.003, epochs: 40, features: [weekend, negative_return]}
