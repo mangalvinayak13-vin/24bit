@@ -102,7 +102,11 @@ def load_result(name):
     kept = pd.read_csv(folder / "ideas.csv", index_col="number").query("keep")
     forecasts = load_run(name)
     if len(kept):
-        return ast.literal_eval(kept["setting"].iloc[-1]), forecasts[forecasts["setting"] == kept.index[-1]]
+        # In a list the ideas build on each other, so the last one kept is the end point. In a
+        # study they compete, so it is the best one.
+        study = yaml.safe_load((folder / "settings.yaml").read_text()).get("study")
+        end = kept["qlike"].idxmin() if study else kept.index[-1]
+        return ast.literal_eval(kept.loc[end, "setting"]), forecasts[forecasts["setting"] == end]
     info = json.loads((folder / "info.json").read_text())
     return info["start"], forecasts[forecasts["setting"] == 0]
 

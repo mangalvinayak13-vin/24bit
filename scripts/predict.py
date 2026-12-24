@@ -13,7 +13,7 @@ config = yaml.safe_load((data.PROJECT_DIR / "configs" / "predict.yaml").read_tex
 
 # The final test is over, so the forecaster may now learn from every day we have.
 days = target.daily_table(data.load_candles(include_locked=True))
-day, vol, cutoffs = evaluate.forecast_tomorrow(
+day, vol, _, cutoffs = evaluate.forecast_tomorrow(
     models.MODELS[config["model"]], days, config["setting"], config["seeds"])
 
 print(f"24bit | Tomorrow: {vol:.1%} volatility, {evaluate.label(vol, cutoffs)}")

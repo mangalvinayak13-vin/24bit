@@ -90,6 +90,7 @@ def open_interest(first_day, last_day):
         if content is None:
             return None
         table = pd.read_csv(io.BytesIO(content), compression="zip")
+        table = table.sort_values("create_time")  # many of the files are not in time order
         times = pd.to_datetime(table["create_time"])
         table = table[times.dt.normalize() == day]  # some files end with the next midnight
         return table["sum_open_interest"].iloc[-1] if len(table) else None

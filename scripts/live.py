@@ -1,6 +1,6 @@
 """Save a forecast before its day begins. This is the only truly clean test left.
 
-Run in the last minutes before 00:00 UTC (05:30 in India):
+Run between 23:40 and 00:00 UTC (05:10 and 05:30 in India):
     python scripts/download_other.py
     python scripts/live.py              saves tomorrow's forecast in docs/live_log.csv
     python scripts/live.py --score      scores the saved forecasts whose day is over
@@ -28,6 +28,17 @@ def candles_until_now():
     return data.clean_candles(pd.concat([saved, newest]))[0]
 
 
+def check_sources(now):
+    """Stop if the outside information is old. Otherwise old values would be used silently."""
+    dvol_until = pd.read_csv(sources.DVOL_FILE, parse_dates=["known_at"])["known_at"].iloc[-1]
+    daily = pd.read_csv(sources.DAILY_FILE, index_col="day", parse_dates=["day"])
+    oi_day = daily["open_interest"].last_valid_index()  # dated one day after it was measured
+    if dvol_until < now - pd.Timedelta(hours=1) or oi_day != now.normalize():
+        raise SystemExit(f"Old data (DVOL until {dvol_until}, open interest {oi_day:%Y-%m-%d}). "
+                         "Run python scripts/download_other.py first.")
+    return dvol_until, oi_day
+
+
 def past_errors(days, config, tomorrow):
     """Errors on the last 12 months, each forecast without having seen its month."""
     # The current month is not over, but its finished days can already be used.
@@ -43,8 +54,12 @@ def save_forecast(config):
     candles = candles_until_now()
     last_candle = candles["time"].iloc[-1] + data.FIVE_MINUTES
     today = target.daily_table(candles)
-    if today.index[-1] != now.normalize() or np.isnan(today["vol"].iloc[-1]):
-        raise SystemExit("Too early: less than 90% of today's candles exist. Run this after 21:40 UTC.")
+    # The last hour of the day is one of the strongest inputs, so an early forecast is a worse one.
+    if now < tomorrow - pd.Timedelta(minutes=20):
+        raise SystemExit("Too early: run this between 23:40 and 00:00 UTC (05:10 and 05:30 in India).")
+    if tomorrow - last_candle > pd.Timedelta(minutes=30) or np.isnan(today["last_hour_var"].iloc[-1]):
+        raise SystemExit(f"The candles stop at {last_candle}, so the end of the day is missing.")
+    dvol_until, oi_day = check_sources(now)
     log = pd.read_csv(LOG_FILE) if LOG_FILE.exists() else pd.DataFrame(columns=["day"])
     if f"{tomorrow:%Y-%m-%d}" in set(log["day"]):
         raise SystemExit(f"A forecast for {tomorrow:%Y-%m-%d} is already saved. It is never changed.")
@@ -52,15 +67,16 @@ def save_forecast(config):
         raise SystemExit("The model has uncommitted changes. Commit them, so the log says what was used.")
 
     days = sources.add_other(today)
-    day, vol, cutoffs = evaluate.forecast_tomorrow(
+    day, vol, variance, cutoffs = evaluate.forecast_tomorrow(
         models.MODELS[config["model"]], days, config["setting"], config["seeds"])
     outcomes = np.exp(np.log(vol) + past_errors(days, config, tomorrow))
     row = {
         "day": f"{day:%Y-%m-%d}", "saved_at_utc": f"{utc_now():%Y-%m-%d %H:%M:%S}",
-        "forecast": round(vol, 5), "low": round(np.quantile(outcomes, 0.1), 5),
+        "forecast": round(vol, 5), "variance": float(f"{variance:.6g}"), "low": round(np.quantile(outcomes, 0.1), 5),
         "high": round(np.quantile(outcomes, 0.9), 5), "label": evaluate.label(vol, cutoffs),
         "wild_chance": round(np.mean(outcomes > cutoffs[1]), 3), "wild_from": round(cutoffs[1], 5),
         "candles_used_until_utc": f"{last_candle:%Y-%m-%d %H:%M}",
+        "dvol_known_at_utc": f"{min(dvol_until, now):%Y-%m-%d %H:%M}", "open_interest_day": f"{oi_day:%Y-%m-%d}",
         "commit": experiments.git("rev-parse", "--short", "HEAD"),
     }
     if utc_now() >= tomorrow:
@@ -79,7 +95,8 @@ def score_log():
         raise SystemExit("No saved forecast has finished its day yet.")
     done["inside_range"] = done["actual"].between(done["low"], done["high"])
     print(done[["forecast", "low", "high", "actual", "inside_range", "label", "wild_chance"]].to_string())
-    print(f"RMSE {evaluate.rmse(np.log(done['actual']), np.log(done['forecast'])):.3f} over {len(done)} days")
+    print(f"QLIKE {evaluate.qlike(done['actual'] ** 2, done['variance']).mean():.3f}, "
+          f"RMSE {evaluate.rmse(np.log(done['actual']), np.log(done['forecast'])):.3f} over {len(done)} days")
 
 
 def main():

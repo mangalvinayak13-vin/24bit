@@ -164,5 +164,5 @@ def test_lstm_gives_the_same_answer_for_the_same_seed():
 @pytest.mark.parametrize("name", ["har", "trees", "lstm"])
 def test_tomorrow_gets_a_real_forecast(name):
     """Tomorrow's own volatility is unknown, and that must not empty the forecast."""
-    _, vol, _ = evaluate.forecast_tomorrow(models.MODELS[name], fake_days(), SETTINGS[name], [0])
+    _, vol, _, _ = evaluate.forecast_tomorrow(models.MODELS[name], fake_days(), SETTINGS[name], [0])
     assert 0.001 < vol < 1

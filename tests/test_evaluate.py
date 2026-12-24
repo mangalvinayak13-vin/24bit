@@ -59,9 +59,10 @@ def test_forecast_tomorrow_uses_the_last_day():
     def same_as_today(table, train_days, forecast_days, setting, seed):
         return np.log(table["vol"]).shift(1).loc[train_days.append(forecast_days)]
 
-    day, vol, cutoffs = evaluate.forecast_tomorrow(same_as_today, days, {}, [0])
+    day, vol, variance, cutoffs = evaluate.forecast_tomorrow(same_as_today, days, {}, [0])
     assert day == index[-1] + pd.Timedelta(days=1)
     assert vol == pytest.approx(days["vol"].iloc[-1], rel=0.1)  # only the bias shift differs
+    assert variance > vol ** 2  # the average variance is above the typical one
     assert cutoffs[0] < cutoffs[1]
 
 
