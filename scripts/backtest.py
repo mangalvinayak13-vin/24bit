@@ -11,6 +11,7 @@ import yaml
 from btcvol import evaluate, experiments
 from btcvol.experiments import MAX_SETTINGS, RUNS_DIR
 
+
 def check_final_run(name):
     """The locked data may be used once only."""
     if list(RUNS_DIR.glob(f"*_{name}")):

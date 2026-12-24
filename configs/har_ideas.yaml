@@ -1,0 +1,16 @@
+# Round 2, step 1: ideas for HAR, one at a time, in the order fixed in docs/rules.md.
+name: har_ideas
+model: har
+start: {window: 1095, average: vol, features: [weekend, daily_return, negative_return, volume]}
+ideas:
+  - {name: Saturday and Sunday apart, add: [sat_sun], remove: [weekend]}
+  - {name: weekday-adjusted volatility, set: {weekday_adjust: true}}
+  - {name: US holidays, add: [holiday]}
+  - {name: up and down moves apart, add: [up_down]}
+  - {name: jumps, add: [jump]}
+  - {name: last hours of the day, add: [last_hours]}
+  - {name: HARQ, add: [harq]}
+  - {name: number of trades, add: [trades]}
+  - {name: share of aggressive buying, add: [buy_share]}
+  - {name: 90-day memory, add: [long_memory]}
+  - {name: fit on QLIKE directly, set: {loss: qlike}}
