@@ -1,5 +1,9 @@
-# The frozen round 2 model, used for live forecasts. Not to be changed after the first live forecast.
+# The frozen round 2 models, used for live forecasts. Not to be changed after the first one.
+# "main" won on 2022-2025 by a margin that could be luck, so the simpler version is logged too.
 name: live
 model: har
-seeds: [0]
-setting: {window: 1095, average: vol, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+versions:
+  main:         # a training example every 12 hours
+    {window: 1095, average: vol, every_hours: 12, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+  once_a_day:
+    {window: 1095, average: vol, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}

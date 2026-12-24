@@ -95,6 +95,8 @@ def extra_examples(extra, setting, days, month_start):
     extra is a list of (kind, start_hour, table). Returns the ones this setting asks for, cut so
     that no example runs into the month being forecast.
     """
+    if ("every_hours" in setting or setting.get("coins")) and not extra:
+        raise ValueError("This setting needs extra examples, but none were given.")
     chosen = []
     for kind, start_hour, table in extra:
         if kind == "hour" and start_hour % setting.get("every_hours", 24) != 0:
@@ -120,8 +122,6 @@ def walk_forward(model, days, setting, seed, first_month, last_month, extra=()):
         # Cut the table at the end of the month, so later months cannot leak in.
         seen = days.loc[:month.end_time]
         more = extra_examples(extra, setting, days, month.start_time)
-        if ("every_hours" in setting or setting.get("coins")) and not more:
-            raise ValueError("This setting needs extra examples, but none were given.")
         options = {"extra": more} if more else {}
         forecast = model(seen, train_days, forecast_days, setting, seed, **options)
         actual = np.log(seen["vol"])
@@ -234,7 +234,7 @@ def difference_range(difference, block=20, repeats=5000, seed=0):
 
 # ---------- tomorrow ----------
 
-def forecast_tomorrow(model, days, setting, seeds):
+def forecast_tomorrow(model, days, setting, seeds, extra=()):
     """Train on every past day and forecast the day after the last one.
 
     Returns the day, the typical volatility, the forecast variance (corrected for bias, the
@@ -247,10 +247,12 @@ def forecast_tomorrow(model, days, setting, seeds):
     tomorrow = days.index[-1] + pd.Timedelta(days=1)
     # Add an empty row for tomorrow. Models only look at the rows before it.
     table = days.reindex(days.index.append(pd.DatetimeIndex([tomorrow])))
+    more = extra_examples(extra, setting, days, tomorrow)
+    options = {"extra": more} if more else {}
     actual = np.log(days.loc[train_days, "vol"])
     forecasts, variances = [], []
     for seed in seeds:
-        raw = model(table, train_days, pd.DatetimeIndex([tomorrow]), setting, seed)
+        raw = model(table, train_days, pd.DatetimeIndex([tomorrow]), setting, seed, **options)
         train_forecast = raw.drop(tomorrow)
         log_vol, variance = correct_bias(
             actual.loc[train_forecast.index], train_forecast, raw.loc[[tomorrow]])

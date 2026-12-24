@@ -39,12 +39,12 @@ def check_sources(now):
     return dvol_until, oi_day
 
 
-def past_errors(days, config, tomorrow):
+def past_errors(days, setting, extra, tomorrow):
     """Errors on the last 12 months, each forecast without having seen its month."""
     # The current month is not over, but its finished days can already be used.
     first = (tomorrow - pd.DateOffset(months=12)).strftime("%Y-%m")
-    past = evaluate.walk_forward(models.MODELS[config["model"]], days, config["setting"], 0,
-                                 first, days.index[-1].strftime("%Y-%m"))
+    past = evaluate.walk_forward(models.har, days, setting, 0, first,
+                                 days.index[-1].strftime("%Y-%m"), extra)
     return (past["actual_log_vol"] - past["log_vol"]).iloc[-365:].to_numpy()
 
 
@@ -67,24 +67,29 @@ def save_forecast(config):
         raise SystemExit("The model has uncommitted changes. Commit them, so the log says what was used.")
 
     days = sources.add_other(today)
-    day, vol, variance, cutoffs = evaluate.forecast_tomorrow(
-        models.MODELS[config["model"]], days, config["setting"], config["seeds"])
-    outcomes = np.exp(np.log(vol) + past_errors(days, config, tomorrow))
-    row = {
-        "day": f"{day:%Y-%m-%d}", "saved_at_utc": f"{utc_now():%Y-%m-%d %H:%M:%S}",
-        "forecast": round(vol, 5), "variance": float(f"{variance:.6g}"), "low": round(np.quantile(outcomes, 0.1), 5),
-        "high": round(np.quantile(outcomes, 0.9), 5), "label": evaluate.label(vol, cutoffs),
-        "wild_chance": round(np.mean(outcomes > cutoffs[1]), 3), "wild_from": round(cutoffs[1], 5),
-        "candles_used_until_utc": f"{last_candle:%Y-%m-%d %H:%M}",
-        "dvol_known_at_utc": f"{min(dvol_until, now):%Y-%m-%d %H:%M}", "open_interest_day": f"{oi_day:%Y-%m-%d}",
-        "commit": experiments.git("rev-parse", "--short", "HEAD"),
-    }
+    noon = sources.add_other(target.daily_table(candles, start_hour=12), start_hour=12)
+    rows = []
+    for version, setting in config["versions"].items():
+        extra = [("hour", 12, noon)] if "every_hours" in setting else []
+        day, vol, variance, cutoffs = evaluate.forecast_tomorrow(models.har, days, setting, [0], extra)
+        outcomes = np.exp(np.log(vol) + past_errors(days, setting, extra, tomorrow))
+        rows.append({
+            "day": f"{day:%Y-%m-%d}", "version": version, "saved_at_utc": f"{utc_now():%Y-%m-%d %H:%M:%S}",
+            "forecast": round(vol, 5), "variance": float(f"{variance:.6g}"),
+            "low": round(np.quantile(outcomes, 0.1), 5), "high": round(np.quantile(outcomes, 0.9), 5),
+            "label": evaluate.label(vol, cutoffs), "wild_chance": round(np.mean(outcomes > cutoffs[1]), 3),
+            "wild_from": round(cutoffs[1], 5), "candles_used_until_utc": f"{last_candle:%Y-%m-%d %H:%M}",
+            "dvol_known_at_utc": f"{min(dvol_until, now):%Y-%m-%d %H:%M}",
+            "open_interest_day": f"{oi_day:%Y-%m-%d}",
+            "commit": experiments.git("rev-parse", "--short", "HEAD"),
+        })
     if utc_now() >= tomorrow:
         raise SystemExit("The day has already begun, so this would not be a forecast. Nothing saved.")
-    pd.concat([log, pd.DataFrame([row])]).to_csv(LOG_FILE, index=False)
-    print(f"24bit | Tomorrow: {vol:.1%} volatility, {row['label']}")
-    print(f"{day:%A %d %B %Y} (UTC). 80% range {row['low']:.1%} to {row['high']:.1%}, "
-          f"chance of a WILD day {row['wild_chance']:.0%}. Saved in docs/live_log.csv")
+    pd.concat([log, pd.DataFrame(rows)]).to_csv(LOG_FILE, index=False)
+    main_row = rows[0]
+    print(f"24bit | Tomorrow: {main_row['forecast']:.1%} volatility, {main_row['label']}")
+    print(f"{tomorrow:%A %d %B %Y} (UTC). 80% range {main_row['low']:.1%} to {main_row['high']:.1%}, "
+          f"chance of a WILD day {main_row['wild_chance']:.0%}. Saved in docs/live_log.csv")
 
 
 def score_log():
@@ -94,9 +99,11 @@ def score_log():
     if done.empty:
         raise SystemExit("No saved forecast has finished its day yet.")
     done["inside_range"] = done["actual"].between(done["low"], done["high"])
-    print(done[["forecast", "low", "high", "actual", "inside_range", "label", "wild_chance"]].to_string())
-    print(f"QLIKE {evaluate.qlike(done['actual'] ** 2, done['variance']).mean():.3f}, "
-          f"RMSE {evaluate.rmse(np.log(done['actual']), np.log(done['forecast'])):.3f} over {len(done)} days")
+    print(done[["version", "forecast", "low", "high", "actual", "inside_range", "wild_chance"]].to_string())
+    for version, part in done.groupby("version", sort=False):
+        print(f"{version}: QLIKE {evaluate.qlike(part['actual'] ** 2, part['variance']).mean():.3f}, "
+              f"RMSE {evaluate.rmse(np.log(part['actual']), np.log(part['forecast'])):.3f}, "
+              f"inside the 80% range {part['inside_range'].mean():.0%}, {len(part)} days")
 
 
 def main():

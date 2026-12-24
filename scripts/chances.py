@@ -12,7 +12,7 @@ from btcvol import evaluate, experiments
 
 
 def main():
-    name = sys.argv[1] if len(sys.argv) > 1 else "frozen"
+    name = sys.argv[1] if len(sys.argv) > 1 else "frozen_12h"
     forecasts = experiments.load_run(name)
     if forecasts["seed"].nunique() > 1:
         forecasts = evaluate.average_forecasts([part for _, part in forecasts.groupby("seed")])
