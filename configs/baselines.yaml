@@ -1,0 +1,48 @@
+# Stage 2: tune the simple rivals on 2022-2025.
+name: baselines
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  last_value:
+    settings:
+      - {}          # nothing to choose
+
+  ewma:             # decay: how slowly old days are forgotten
+    settings:
+      - {decay: 0.30}
+      - {decay: 0.40}
+      - {decay: 0.50}
+      - {decay: 0.60}
+      - {decay: 0.70}
+      - {decay: 0.75}
+      - {decay: 0.80}
+      - {decay: 0.85}
+      - {decay: 0.90}
+      - {decay: 0.94}
+
+  garch:            # window: training days used (null = all). dist: shape of daily returns
+    settings:
+      - {window: null, dist: normal}
+      - {window: 1095, dist: normal}
+      - {window: 730, dist: normal}
+      - {window: 545, dist: normal}
+      - {window: 365, dist: normal}
+      - {window: null, dist: t}
+      - {window: 1095, dist: t}
+      - {window: 730, dist: t}
+      - {window: 545, dist: t}
+      - {window: 365, dist: t}
+
+  har:              # average: average the logs, or average the volatility and then take the log
+    settings:
+      - {window: null, average: log}
+      - {window: 1095, average: log}
+      - {window: 730, average: log}
+      - {window: 545, average: log}
+      - {window: 365, average: log}
+      - {window: null, average: vol}
+      - {window: 1095, average: vol}
+      - {window: 730, average: vol}
+      - {window: 545, average: vol}
+      - {window: 365, average: vol}

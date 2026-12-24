@@ -1,0 +1,88 @@
+"""Walk-forward testing and the error measures."""
+
+import numpy as np
+import pandas as pd
+
+
+# ---------- error measures ----------
+
+def qlike(actual_variance, forecast_variance):
+    """0 is perfect, lower is better. Forecasting too low costs more than too high."""
+    ratio = actual_variance / forecast_variance
+    return ratio - np.log(ratio) - 1
+
+
+def rmse(actual, forecast):
+    """Typical size of the error."""
+    return np.sqrt(np.mean((actual - forecast) ** 2))
+
+
+# ---------- bias correction ----------
+
+def correct_bias(train_actual, train_forecast, forecast):
+    """Return a corrected log-volatility forecast and a variance forecast.
+
+    Step 1: if the log forecasts were, say, 0.1 too low on average in training, add 0.1.
+    Step 2: exp() of an average is smaller than the average of exp(), so the variance would
+            be too low. Multiply by the average of exp(2 * error) to fix that.
+            (2 because variance is volatility squared.)
+    Only training errors are used.
+    """
+    shift = np.mean(train_actual - train_forecast)
+    error = train_actual - train_forecast - shift
+    log_vol = forecast + shift
+    variance = np.exp(2 * log_vol) * np.mean(np.exp(2 * error))
+    return log_vol, variance
+
+
+# ---------- walk-forward ----------
+
+def usable_days(days):
+    """The days every model is trained and scored on, so the contest is fair."""
+    known = days["vol"].notna()
+    yesterday = known.shift(1, fill_value=False)
+    week = known.rolling(7).sum().shift(1) >= 5
+    month = known.rolling(30).sum().shift(1) >= 24
+    return days.index[known & yesterday & week & month]
+
+
+def walk_forward(model, days, setting, seed, first_month, last_month):
+    """Train on everything before a month, forecast that month, then move one month on."""
+    usable = usable_days(days)
+    results = []
+    for month in pd.period_range(first_month, last_month, freq="M"):
+        train_days = usable[usable < month.start_time]
+        forecast_days = usable[(usable >= month.start_time) & (usable <= month.end_time)]
+        if len(forecast_days) == 0:
+            continue
+        # Cut the table at the end of the month, so later months cannot leak in.
+        seen = days.loc[:month.end_time]
+        forecast = model(seen, train_days, forecast_days, setting, seed)
+        actual = np.log(seen["vol"])
+        train_forecast = forecast.drop(forecast_days)
+        log_vol, variance = correct_bias(
+            actual.loc[train_forecast.index], train_forecast, forecast.loc[forecast_days])
+        results.append(pd.DataFrame({
+            "actual_log_vol": actual.loc[forecast_days],
+            "log_vol": log_vol,
+            "variance": variance,
+        }))
+    results = pd.concat(results)
+    results["qlike"] = qlike(np.exp(2 * results["actual_log_vol"]), results["variance"])
+    return results
+
+
+# ---------- comparing two models ----------
+
+def difference_range(difference, block=20, repeats=5000, seed=0):
+    """95% range for the average daily QLIKE difference between two models.
+
+    We redraw the test period many times and see how much the average moves. Whole blocks
+    of 20 days are drawn because neighbouring days are alike, not independent.
+    """
+    values = np.asarray(difference)
+    random = np.random.default_rng(seed)
+    n_blocks = int(np.ceil(len(values) / block))
+    starts = random.integers(0, len(values) - block + 1, size=(repeats, n_blocks))
+    positions = (starts[:, :, None] + np.arange(block)).reshape(repeats, -1)[:, :len(values)]
+    return np.percentile(values[positions].mean(axis=1), [2.5, 97.5])

@@ -1,0 +1,40 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from btcvol import evaluate
+
+
+def test_qlike_is_zero_when_perfect_and_punishes_low_forecasts_more():
+    assert evaluate.qlike(4.0, 4.0) == 0
+    assert evaluate.qlike(4.0, 2.0) > evaluate.qlike(4.0, 8.0) > 0
+
+
+def test_bias_correction_makes_variance_right_on_average():
+    noise = np.random.default_rng(0).normal(0, 0.4, 50_000)
+    actual = pd.Series(-3.5 + noise)
+    guess = pd.Series(np.full(50_000, -3.7))  # always 0.2 too low
+    log_vol, variance = evaluate.correct_bias(actual, guess, guess)
+    assert log_vol.iloc[0] == pytest.approx(-3.5, abs=0.01)
+    assert variance.iloc[0] == pytest.approx(np.exp(2 * actual).mean(), rel=0.01)
+
+
+def test_walk_forward_only_trains_on_the_past():
+    index = pd.date_range("2021-01-01", "2022-03-31", freq="D")
+    days = pd.DataFrame({"vol": 0.02}, index=index)
+    months = []
+
+    def spy(seen, train_days, forecast_days, setting, seed):
+        assert train_days.max() < forecast_days.min()
+        assert seen.index[-1] == forecast_days.max()
+        months.append(forecast_days[0].month)
+        return pd.Series(-4.0, index=train_days.append(forecast_days))
+
+    result = evaluate.walk_forward(spy, days, {}, 0, "2022-01", "2022-03")
+    assert months == [1, 2, 3] and len(result) == 90
+
+
+def test_difference_range_contains_the_true_average():
+    values = np.random.default_rng(1).normal(0.5, 1, 1000)
+    low, high = evaluate.difference_range(values)
+    assert low < 0.5 < high
