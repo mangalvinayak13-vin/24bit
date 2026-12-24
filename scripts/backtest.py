@@ -66,6 +66,19 @@ def print_feature_verdict(forecasts):
         print(f"{name}: {'KEEP' if keep else 'DROP'} the feature ({reason})")
 
 
+def print_final_verdict(forecasts):
+    """LSTM against HAR on the locked data. Setting 0 of each is the contender."""
+    main_setting = forecasts[forecasts["setting"] == 0]
+    har = main_setting.loc[main_setting["model"] == "har", "qlike"]
+    lstm = main_setting[main_setting["model"] == "lstm"].groupby(level="day")["qlike"].mean()
+    difference = lstm - har  # one number per day, below zero means the LSTM was better
+    low, high = evaluate.difference_range(difference)
+    print(f"\nLSTM minus HAR: {difference.mean():+.4f} QLIKE, 95% range {low:+.4f} to {high:+.4f}")
+    print("The LSTM beats HAR." if difference.mean() < 0 else "The LSTM does not beat HAR.")
+    if low < 0 < high:
+        print("The range includes zero, so the difference could be luck.")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("config")
@@ -113,7 +126,8 @@ def main():
             "last_candle": str(days.index[-1].date())}
     (folder / "info.json").write_text(json.dumps(info, indent=2))
     scores.to_csv(folder / "scores.csv", index=False)
-    forecasts.to_csv(folder / "forecasts.csv", index_label="day")
+    forecasts.index.name = "day"
+    forecasts.to_csv(folder / "forecasts.csv")
 
     # Average over seeds, then show the settings of each model from best to worst.
     average = scores.groupby(["model", "setting"], sort=False)[["qlike", "rmse"]].mean().reset_index()
@@ -127,6 +141,8 @@ def main():
             earlier = load_earlier_run(config["without_run"], config["without_setting"])
             forecasts = pd.concat([earlier, forecasts.assign(setting=1)])
         print_feature_verdict(forecasts)
+    if is_final:
+        print_final_verdict(forecasts)
     print(f"\nSaved in runs/{folder.name}")
 
 
