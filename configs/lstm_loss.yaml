@@ -1,0 +1,10 @@
+# Round 2, step 4: train the LSTM on the score itself (QLIKE) instead of the squared error.
+# QLIKE punishes some mistakes much harder, so it may need less training or smaller steps.
+name: lstm_loss
+model: lstm
+seeds: [0, 1, 2, 3, 4]
+start_after: lstm_more_data
+study: true
+ideas:
+  - {name: train on QLIKE, set: {loss: qlike}}
+  - {name: train on QLIKE for half as long, set: {loss: qlike, epochs: 20}}
