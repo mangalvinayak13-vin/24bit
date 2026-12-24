@@ -45,6 +45,7 @@ Run them in this order. Times are from a 10-core laptop without using a GPU.
 | `python scripts/leak_check.py` | Shows the LSTM's early lead was weekends, not a leak | 5-10 min |
 | `python scripts/backtest.py configs/feature_1_weekend.yaml` | Keep or drop the feature. Then run `feature_2`, `3` and `4` | 3-6 min each |
 | `python scripts/backtest.py configs/final.yaml` | The final 2026 scores. Refuses to run twice | 1 min |
+| `python scripts/label_check.py` | How often CALM/NORMAL/WILD is right | seconds |
 | `python scripts/charts.py` | The charts in `docs/charts/` | seconds |
 | `python scripts/predict.py` | Tomorrow's forecast. Run `download.py` first | seconds |
 

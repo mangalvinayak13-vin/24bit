@@ -133,3 +133,17 @@ def forecast_tomorrow(model, days, setting, seeds):
 def label(vol, cutoffs):
     """CALM, NORMAL or WILD."""
     return ["CALM", "NORMAL", "WILD"][int(np.searchsorted(cutoffs, vol))]
+
+
+def past_cutoffs(days, forecast_days):
+    """The CALM/NORMAL/WILD cut-offs for each day, using only days before its month.
+
+    This is what predict.py would have used at the time, so no future is involved.
+    """
+    train = days.loc[usable_days(days), "vol"]
+    rows = {}
+    for day in forecast_days:
+        month_start = day.replace(day=1)
+        if month_start not in rows:
+            rows[month_start] = np.quantile(train[train.index < month_start], [1 / 3, 2 / 3])
+    return [rows[day.replace(day=1)] for day in forecast_days]

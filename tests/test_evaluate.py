@@ -67,3 +67,13 @@ def test_forecast_tomorrow_uses_the_last_day():
 
 def test_labels():
     assert [evaluate.label(v, [0.02, 0.03]) for v in (0.01, 0.025, 0.05)] == ["CALM", "NORMAL", "WILD"]
+
+
+def test_past_cutoffs_ignore_the_month_being_forecast():
+    index = pd.date_range("2021-01-01", "2021-04-30", freq="D")
+    days = pd.DataFrame({"vol": np.linspace(0.01, 0.05, len(index))}, index=index)
+    spoiled = days.copy()
+    spoiled.loc["2021-04-01":, "vol"] *= 9
+    april = index[index >= "2021-04-01"]
+    np.testing.assert_array_equal(
+        evaluate.past_cutoffs(days, april), evaluate.past_cutoffs(spoiled, april))

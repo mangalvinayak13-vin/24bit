@@ -27,6 +27,7 @@
 **Slide 6. The locked test: 2026** (chart `4_scores_2026.png`)
 - Neural net 0.180, HAR with features 0.206, "tomorrow = today" 0.351
 - All 5 seeds beat HAR
+- The CALM/NORMAL/WILD label was right on 75% of days. Always saying CALM gets 47%
 - It follows the level but misses sudden spikes (chart `5_forecast_2026.png`)
 
 **Slide 7. Is it really better?** (chart `6_verdict.png`)

@@ -69,3 +69,18 @@ removed, 22 gaps, 13 of 2,914 days dropped. Only one dropped day (2023-03-24) is
   the gap, but the idea came from looking at 2026, so 2026 can no longer test it fairly. It
   needs new data from 2027.
 - The LSTM drives `predict.py`, as the rules say.
+
+## After the final run: is the label right? (`scripts/label_check.py`)
+
+Measured on the saved forecasts. No model or choice was changed. Cut-offs use only days
+before each month.
+
+| Label is right | 2022-2025 | 2026 |
+|---|---|---|
+| Always say CALM | 52.6% | 47.1% |
+| Last value | 61.8% | 66.7% |
+| HAR + 4 features | 68.3% | 70.6% |
+| LSTM + 2 features | 69.7% | 74.8% |
+
+- CALM and WILD were mixed up on under 1% of days in 2026.
+- **Weak spot:** the LSTM caught 64% of WILD days in 2026, but only 38% in 2022-2025.
