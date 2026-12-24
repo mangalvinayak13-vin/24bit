@@ -6,7 +6,7 @@ from btcvol import evaluate, features, models, sources
 
 FEATURES = ["weekend", "daily_return", "negative_return", "volume"]
 ALL_FEATURES = FEATURES + ["sat_sun", "holiday", "news", "trades", "buy_share", "up_down", "jump",
-                           "last_hours", "harq", "long_memory", "dvol", "funding",
+                           "last_hours", "fading", "harq", "long_memory", "dvol", "funding",
                            "open_interest", "vix", "dollar", "placebo"]
 SETTINGS = {
     "last_value": {},
@@ -29,7 +29,8 @@ def fake_days(n=400):
     }, index=pd.date_range("2021-01-01", periods=n, freq="D"))
     for name in ["trades", "dvol", "open_interest", "vix", "dollar", "placebo", "funding", "buy_share"]:
         table[name] = random.uniform(0.3, 0.7, n)
-    for name in ["up_var", "down_var", "smooth_var", "last_hour_var", "last_6h_var", "quarticity"]:
+    for name in ["up_var", "down_var", "smooth_var", "last_hour_var", "last_6h_var", "quarticity",
+                 "fading_2h_var", "fading_8h_var", "fading_24h_var"]:
         table[name] = vol ** (4 if name == "quarticity" else 2) * random.uniform(0.3, 0.7, n)
     return table
 

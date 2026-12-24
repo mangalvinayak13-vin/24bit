@@ -64,3 +64,12 @@ def test_last_hours_are_on_the_scale_of_a_full_day():
     row = daily_table(candles).iloc[1]
     assert row["last_hour_var"] == pytest.approx(row["vol"] ** 2)
     assert row["last_6h_var"] == pytest.approx(row["vol"] ** 2)
+
+
+def test_a_day_is_not_changed_by_later_candles():
+    """The leak test on raw prices: spoil day 3, and days 1 and 2 must stay the same."""
+    candles = fake_candles()
+    spoiled = candles.copy()
+    spoiled.loc[576:, ["close", "volume", "trades", "bought"]] *= 3
+    pd.testing.assert_frame_equal(daily_table(candles).iloc[:2], daily_table(spoiled).iloc[:2])
+    assert daily_table(candles).iloc[2]["vol"] != daily_table(spoiled).iloc[2]["vol"]

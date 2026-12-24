@@ -33,6 +33,7 @@ def daily_table(candles):
     smooth_var             the variance without sudden jumps (bipower variation)
     quarticity             how uncertain the day's variance itself is
     last_hour_var, last_6h_var   variance of the end of the day, scaled to a full day
+    fading_2h_var, ...     variance at midnight with a fading memory, scaled to a full day
     trades                 number of trades, scaled up for missing candles
     buy_share              share of the volume where the buyer was the impatient side
     """
@@ -68,6 +69,10 @@ def daily_table(candles):
         late = (returns ** 2).where(hour >= first_hour).groupby(day)
         # Half of the returns must be there, otherwise we say we do not know.
         table[name] = (late.mean() * RETURNS_PER_DAY).where(late.count() >= full / 2)
+    # A fading memory: each step back counts a little less, and half is forgotten every so many hours.
+    for hours in (2, 8, 24):
+        fading = (returns ** 2).ewm(halflife=hours * 12, ignore_na=True).mean()
+        table[f"fading_{hours}h_var"] = fading.groupby(day).last() * RETURNS_PER_DAY
     table["trades"] = candles["trades"].groupby(day).sum() * RETURNS_PER_DAY / n_candles
     table["buy_share"] = candles["bought"].groupby(day).sum() / candles["volume"].groupby(day).sum()
 

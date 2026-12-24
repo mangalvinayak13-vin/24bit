@@ -1,6 +1,6 @@
 """How often does pure luck pass our keep-or-drop rule? HAR gets one column of random numbers.
 
-Run:  python scripts/placebo.py     (about a minute)
+Run:  python scripts/placebo.py     (half a minute)
 """
 
 import numpy as np

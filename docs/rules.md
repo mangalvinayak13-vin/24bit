@@ -110,7 +110,10 @@ began with the interval study.
    10. share of aggressive buying
    11. a longer memory (90 days)
    12. fitting HAR on QLIKE directly
-   13. placebo: columns of random numbers, both unrelated from day to day and slow-moving
+   13. fading memory (added after idea 7 worked, before it was tested): volatility in which each
+       hour back counts for less, forgetting half every 2, 8 and 24 hours. Tried next to the
+       last-hours inputs and in place of them
+   14. placebo: columns of random numbers, both unrelated from day to day and slow-moving
 2. **New information:** DVOL; funding rate; open interest; US inflation and interest-rate dates;
    VIX; the US dollar.
 3. **More to learn from:** training from August 2017; training on several coins together.
