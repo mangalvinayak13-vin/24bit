@@ -35,6 +35,34 @@ def correct_bias(train_actual, train_forecast, forecast):
     return log_vol, variance
 
 
+def bias_from_unseen(forecasts, max_days=365, min_days=180):
+    """Redo the bias correction with the model's own earlier forecasts of unseen months.
+
+    A flexible model looks better on its training days than it really is, so training errors can
+    be too small. The first months, before there are min_days of unseen errors, are left as is.
+    """
+    result = forecasts.copy()
+    months = forecasts.index.to_period("M")
+    for month in months.unique():
+        past = forecasts[months < month].iloc[-max_days:]
+        if len(past) < min_days:
+            continue
+        now = months == month
+        result.loc[now, "log_vol"], result.loc[now, "variance"] = correct_bias(
+            past["actual_log_vol"], past["log_vol"], forecasts.loc[now, "log_vol"])
+    result["qlike"] = qlike(np.exp(2 * result["actual_log_vol"]), result["variance"])
+    return result
+
+
+def average_forecasts(parts):
+    """The average of several forecasts of the same days. Averages the logs, like the models do."""
+    result = parts[0][["actual_log_vol"]].copy()
+    result["log_vol"] = np.mean([part["log_vol"].loc[result.index] for part in parts], axis=0)
+    result["variance"] = np.exp(np.mean([np.log(part["variance"].loc[result.index]) for part in parts], axis=0))
+    result["qlike"] = qlike(np.exp(2 * result["actual_log_vol"]), result["variance"])
+    return result.assign(seed=0)
+
+
 # ---------- walk-forward ----------
 
 def usable_days(days):

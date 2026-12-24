@@ -85,3 +85,29 @@ def test_round_2_rule_needs_one_percent_and_three_years():
     assert evaluate.keep_idea(old, old.assign(qlike=[0.9, 0.9, 0.9, 1.1]))[0]
     assert not evaluate.keep_idea(old, old.assign(qlike=0.995))[0]             # too small
     assert not evaluate.keep_idea(old, old.assign(qlike=[0.1, 0.1, 1.1, 1.1]))[0]  # two years only
+
+
+def fake_forecasts(days=500):
+    index = pd.date_range("2022-01-01", periods=days, freq="D")
+    random = np.random.default_rng(0)
+    table = pd.DataFrame({"actual_log_vol": -3.7 + random.normal(0, 0.4, days), "log_vol": -4.0}, index=index)
+    table["variance"] = np.exp(2 * table["log_vol"])
+    table["qlike"] = evaluate.qlike(np.exp(2 * table["actual_log_vol"]), table["variance"])
+    return table
+
+
+def test_bias_from_unseen_months_repairs_the_level_and_ignores_the_future():
+    table = fake_forecasts()
+    fixed = evaluate.bias_from_unseen(table)
+    assert fixed["variance"].iloc[:150].equals(table["variance"].iloc[:150])  # too early to repair
+    assert fixed["log_vol"].iloc[-1] == pytest.approx(-3.7, abs=0.05)
+    spoiled = table.copy()
+    spoiled.loc["2023-01-01":, "actual_log_vol"] += 1
+    again = evaluate.bias_from_unseen(spoiled)
+    assert fixed["variance"].loc[:"2023-01-31"].equals(again["variance"].loc[:"2023-01-31"])
+    assert not fixed["variance"].loc["2023-02-01":].equals(again["variance"].loc["2023-02-01":])
+
+
+def test_average_of_a_forecast_with_itself_is_itself():
+    table = fake_forecasts()
+    np.testing.assert_allclose(evaluate.average_forecasts([table, table])["qlike"], table["qlike"])
