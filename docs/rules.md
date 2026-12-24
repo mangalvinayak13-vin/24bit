@@ -51,3 +51,44 @@ The log of the next UTC day's realised volatility, using only what is known when
   includes zero, we say the difference could be luck.
 - If any model beats HAR by more than 15% in QLIKE, look for a leak before believing it.
 - Every result is reported, including the bad ones.
+
+---
+
+# Round 2 rules, written before any round 2 test
+
+Round 1 (above) is finished and lives in `main`. Round 2 tries to improve it in new branches.
+
+## What stays the same
+- The target and the scores: next day's 5-minute realised volatility, QLIKE first, RMSE second.
+  Finer data may be used as an input, never to change what is scored.
+- Walk-forward by month, 2022-2025 for every choice, the same days for every method, at most 10
+  settings per method per search, 5 seeds for anything random.
+
+## What data may be used for
+- **2022-2025:** choosing.
+- **2026:** already used once. It may be reported again for a finished model, always marked
+  "seen before", and never used to choose.
+- **The live log:** forecasts saved before the outcome is known. This is the only clean test left.
+
+## When to keep an idea (stricter than round 1)
+Many ideas will be tried, and some will look good by luck. So an idea stays only if:
+1. QLIKE falls by at least 1% of its current value, and
+2. it falls in at least 3 of the 4 years (HAR and other models without randomness), or for at
+   least 4 of 5 seeds (models with randomness).
+
+To see how often luck passes this rule, we also feed HAR columns of pure random numbers.
+Every idea tried is recorded in `docs/decisions.md`, including failures.
+
+## The ideas, in the order they will be tried
+1. **Interval:** HAR inputs measured from 1 second to 30 minutes, and noise-corrected versions.
+2. **Stronger HAR:** separate Saturday and Sunday switches; up-moves and down-moves apart; jumps;
+   the last hours of the day; less trust in days that were measured badly (HARQ); number of
+   trades; share of aggressive buying; giving recent years more weight.
+3. **New information:** DVOL (options market forecast); funding rate; open interest; dates of US
+   inflation and interest-rate news.
+4. **More coins:** train on several coins together.
+5. **Models:** boosted trees; LSTM trained on QLIKE; larger LSTMs; average of the best models.
+6. **Final checks:** compare with DVOL as a rival, test whether the best result survives a
+   correction for the number of ideas tried, then freeze the model and start the live log.
+
+An idea that is kept stays in while the next is tried.
