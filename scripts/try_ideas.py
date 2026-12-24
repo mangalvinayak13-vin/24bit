@@ -26,21 +26,30 @@ def main():
     with open(parser.parse_args().config) as file:
         config = yaml.safe_load(file)
     commit = experiments.committed_version()
-    days = experiments.load_days(first_day=config.get("first_day", "2019-01-01"))
+    first_day = config.get("first_day", "2019-01-01")
+    days = experiments.load_days(first_day=first_day)
+    extra = experiments.load_all_extra([idea.get("set", {}) for idea in config["ideas"]], first_day)
 
     best = config["start"]
     log, forecasts = [], []
-    with experiments.start_pool(days) as pool:
+    with experiments.start_pool(days, extra) as pool:
         def run(number, setting):
             return experiments.run_setting(pool, config["model"], number, setting,
                                            config.get("seeds", [0]), "2022-01", "2025-12")
-        best_run = run(0, best)
+        if "start_run" in config:
+            # The same settings and seeds always give the same forecasts, so reuse a saved run.
+            earlier = experiments.load_run(config["start_run"])
+            best_run = earlier[earlier["setting"] == config["start_number"]].assign(setting=0)
+        else:
+            best_run = run(0, best)
         forecasts.append(best_run)
         print(f"{config['name']}: start {best_run['qlike'].mean():.4f}  {best}", flush=True)
         for number, idea in enumerate(config["ideas"], start=1):
             setting = apply_idea(best, idea)
             result = run(number, setting)
             keep, reason = evaluate.keep_idea(best_run, result)
+            if idea.get("compare_only"):
+                keep = False  # shown next to the ideas, but not an idea itself
             print(f"  {'KEEP' if keep else 'drop'}  {idea['name']:<28} {reason}", flush=True)
             log.append({"number": number, "idea": idea["name"], "keep": keep, "result": reason,
                         "qlike": result["qlike"].mean(), "setting": str(setting)})

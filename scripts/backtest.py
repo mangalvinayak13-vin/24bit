@@ -70,6 +70,8 @@ def main():
         if len(options["settings"]) > MAX_SETTINGS:
             raise SystemExit(f"{name} has more than {MAX_SETTINGS} settings.")
 
+    if any("every_hours" in s or "coins" in s for o in config["models"].values() for s in o["settings"]):
+        raise SystemExit("Extra examples are only supported by try_ideas.py")
     days = experiments.load_days(is_final, config.get("first_day", "2019-01-01"))
     print(f"{config['name']}: {config['first_month']} to {config['last_month']}")
     with experiments.start_pool(days) as pool:

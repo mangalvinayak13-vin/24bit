@@ -16,6 +16,7 @@ from btcvol.data import DATA_DIR, PROJECT_DIR, fetch
 
 RAW_DIR = DATA_DIR / "raw_other"
 DAILY_FILE = DATA_DIR / "other_daily.csv"
+DVOL_FILE = DATA_DIR / "dvol_hourly.csv"
 EVENTS_FILE = DATA_DIR / "us_events.csv"
 RATE_DATES_FILE = PROJECT_DIR / "configs" / "us_rate_dates.txt"
 FUTURES_URL = "https://data.binance.vision/data/futures/um"
@@ -35,15 +36,13 @@ def fetch_once(url, name):
     return path.read_bytes()
 
 
-def last_of_day(values):
-    """The last value of each UTC day. A value stamped exactly 00:00 belongs to the new day."""
-    return values.groupby(values.index.normalize()).last()
-
-
 # ---------- options and futures ----------
 
 def dvol(first_day, last_day):
-    """Deribit's DVOL: the yearly volatility that option prices imply for the next 30 days."""
+    """Deribit's DVOL: the yearly volatility that option prices imply for the next 30 days.
+
+    Returns hourly values, each dated at the moment it became known.
+    """
     parts = []
     for month in pd.period_range(first_day, last_day, freq="M"):
         # 1000 hourly candles fit in one reply, so a month (744 hours) is safe.
@@ -56,9 +55,9 @@ def dvol(first_day, last_day):
         rows = json.loads(fetch_once(url, name))["result"]["data"]
         parts.append(pd.DataFrame(rows, columns=["time", "open", "high", "low", "close"]))
     table = pd.concat(parts)
-    # The time is when the hour starts. The 23:00 candle closes at midnight, so it is known then.
-    table.index = pd.to_datetime(table["time"], unit="ms")
-    return last_of_day(table["close"])
+    # The time is when the hour starts. Its closing value is known one hour later.
+    table.index = pd.to_datetime(table["time"], unit="ms") + pd.Timedelta(hours=1)
+    return table["close"].rename_axis("known_at")
 
 
 def funding_rate(first_day, last_day):
@@ -141,8 +140,9 @@ def interest_rate_dates():
 def download_other(last_day):
     """Fetch every source and save two small tables. Returns when each source starts."""
     last_day = pd.Timestamp(last_day)
+    hourly = dvol("2021-03-25", last_day)
+    hourly.to_csv(DVOL_FILE)
     table = pd.DataFrame({
-        "dvol": dvol("2021-03-25", last_day),
         "funding": funding_rate("2020-01", last_day),
         "open_interest": open_interest("2020-09-01", last_day),
         "vix": vix(last_day),
@@ -156,15 +156,20 @@ def download_other(last_day):
     return table.apply(lambda column: f"{column.first_valid_index():%Y-%m-%d}, {column.count()} values")
 
 
-def add_other(days):
+def add_other(days, start_hour=0):
     """Add the outside information to the daily Bitcoin table.
 
     On a day without a new value the last published one is repeated, for at most 10 days.
-    Nothing is filled in before a source begins.
+    Nothing is filled in before a source begins. If days start at 06:00, the daily sources are
+    still those known at the midnight before, which is safe. DVOL is known by the hour.
     """
     calendar = pd.date_range("2017-01-01", days.index[-1], freq="D")
-    table = pd.read_csv(DAILY_FILE, index_col="day", parse_dates=["day"])
-    return days.join(table.reindex(calendar).ffill(limit=10))
+    table = pd.read_csv(DAILY_FILE, index_col="day", parse_dates=["day"]).reindex(calendar)
+    hourly = pd.read_csv(DVOL_FILE, index_col="known_at", parse_dates=["known_at"])["close"]
+    day_ends = calendar + pd.Timedelta(days=1, hours=start_hour)
+    # The newest value known when the day ends, if it is less than a day old.
+    table["dvol"] = hourly.reindex(day_ends, method="ffill", tolerance=pd.Timedelta(hours=23)).to_numpy()
+    return days.join(table.ffill(limit=10))
 
 
 def load_events():

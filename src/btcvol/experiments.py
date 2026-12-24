@@ -32,24 +32,47 @@ def load_days(include_locked=False, first_day=data.FIRST_DAY):
     return sources.add_other(days) if sources.DAILY_FILE.exists() else days
 
 
+def load_extra(job):
+    """One extra table to learn from. Never holds locked data."""
+    kind, value, first_day = job
+    if kind == "hour":
+        table = target.daily_table(data.load_candles(first_day=first_day), start_hour=value)
+        return kind, value, sources.add_other(table, start_hour=value)
+    # Futures, options and US markets are the same for every coin, so the Bitcoin values are used.
+    return kind, 0, sources.add_other(target.daily_table(data.load_candles(first_day=first_day, coin=value)))
+
+
+def load_all_extra(settings, first_day=data.FIRST_DAY):
+    """The extra tables needed by a list of settings."""
+    every = [setting["every_hours"] for setting in settings if "every_hours" in setting]
+    jobs = [("hour", hour, first_day) for hour in range(1, 24) if any(hour % e == 0 for e in every)]
+    if any(setting.get("coins") for setting in settings):
+        jobs += [("coin", coin, first_day) for coin in data.OTHER_COINS]
+    if not jobs:
+        return []
+    with ProcessPoolExecutor(6) as pool:
+        return list(pool.map(load_extra, jobs))
+
+
 def run_job(job):
     """One model, one setting, one seed, one month. Every month is trained from scratch."""
     name, number, setting, seed, month = job
-    result = evaluate.walk_forward(models.MODELS[name], shared_days, setting, seed, month, month)
+    result = evaluate.walk_forward(models.MODELS[name], shared_days, setting, seed, month, month,
+                                   shared_extra)
     result.insert(0, "model", name)
     result.insert(1, "setting", number)
     result.insert(2, "seed", seed)
     return result
 
 
-def share(days):
-    """Give each worker one copy of the table, instead of sending it along with every job."""
-    global shared_days
-    shared_days = days
+def share(days, extra):
+    """Give each worker one copy of the tables, instead of sending them along with every job."""
+    global shared_days, shared_extra
+    shared_days, shared_extra = days, extra
 
 
-def start_pool(days):
-    return ProcessPoolExecutor(initializer=share, initargs=(days,))
+def start_pool(days, extra=()):
+    return ProcessPoolExecutor(initializer=share, initargs=(days, extra))
 
 
 def run_setting(pool, name, number, setting, seeds, first_month, last_month):

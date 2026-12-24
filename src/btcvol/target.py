@@ -20,8 +20,11 @@ def five_minute_returns(candles):
     return returns.where(follows_on)
 
 
-def daily_table(candles):
+def daily_table(candles, start_hour=0):
     """One row per UTC day.
+
+    start_hour moves the start of every day. With 6, the row for 3 May covers 3 May 06:00 to
+    4 May 06:00. This gives extra training examples without any new code.
 
     vol           realised volatility (0.02 means 2%), empty if the day was dropped
     daily_return  log change from the previous close to this day's close
@@ -37,7 +40,8 @@ def daily_table(candles):
     trades                 number of trades, scaled up for missing candles
     buy_share              share of the volume where the buyer was the impatient side
     """
-    day = candles["time"].dt.tz_localize(None).dt.normalize()
+    clock = candles["time"].dt.tz_localize(None) - pd.Timedelta(hours=start_hour)
+    day = clock.dt.normalize()
     returns = five_minute_returns(candles)
 
     squared = (returns ** 2).groupby(day)
@@ -64,7 +68,7 @@ def daily_table(candles):
     neighbours = (returns.abs() * returns.abs().shift(1)).groupby(day)
     table["smooth_var"] = np.pi / 2 * neighbours.mean() * RETURNS_PER_DAY
     table["quarticity"] = (returns ** 4).groupby(day).mean() * RETURNS_PER_DAY ** 2 / 3
-    hour = candles["time"].dt.hour
+    hour = clock.dt.hour  # hours since the day (as defined here) began
     for name, first_hour, full in [("last_hour_var", 23, 12), ("last_6h_var", 18, 72)]:
         late = (returns ** 2).where(hour >= first_hour).groupby(day)
         # Half of the returns must be there, otherwise we say we do not know.

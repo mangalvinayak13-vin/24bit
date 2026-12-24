@@ -46,7 +46,41 @@ def usable_days(days):
     return days.index[known & yesterday & week & month]
 
 
-def walk_forward(model, days, setting, seed, first_month, last_month):
+def same_level(table, days, last_row):
+    """Scale another coin so that its usual volatility equals Bitcoin's.
+
+    Other coins move more than Bitcoin. We want to learn how volatility changes, not how high
+    it is. The usual levels are measured on the same days of the training period only.
+    """
+    gap = (np.log(days["vol"]) - np.log(table["vol"])).loc[:last_row].mean()
+    powers = {"vol": 1, "daily_return": 1, "quarticity": 4}
+    powers.update({column: 2 for column in table if column.endswith("_var")})
+    table = table.copy()
+    for column in table.columns.intersection(list(powers)):
+        table[column] *= np.exp(gap * powers[column])
+    return table
+
+
+def extra_examples(extra, setting, days, month_start):
+    """More tables to learn from: days that start at other hours, or other coins.
+
+    extra is a list of (kind, start_hour, table). Returns the ones this setting asks for, cut so
+    that no example runs into the month being forecast.
+    """
+    chosen = []
+    for kind, start_hour, table in extra:
+        if kind == "hour" and start_hour % setting.get("every_hours", 24) != 0:
+            continue
+        if kind == "coin" and not setting.get("coins"):
+            continue
+        # A row that starts at 06:00 ends at 06:00 the next day, so it must start a day earlier.
+        last_row = month_start - pd.Timedelta(days=2 if start_hour else 1)
+        table = table.loc[:last_row]
+        chosen.append((start_hour, same_level(table, days, last_row) if kind == "coin" else table))
+    return chosen
+
+
+def walk_forward(model, days, setting, seed, first_month, last_month, extra=()):
     """Train on everything before a month, forecast that month, then move one month on."""
     usable = usable_days(days)
     results = []
@@ -57,7 +91,9 @@ def walk_forward(model, days, setting, seed, first_month, last_month):
             continue
         # Cut the table at the end of the month, so later months cannot leak in.
         seen = days.loc[:month.end_time]
-        forecast = model(seen, train_days, forecast_days, setting, seed)
+        more = extra_examples(extra, setting, days, month.start_time)
+        options = {"extra": more} if more else {}
+        forecast = model(seen, train_days, forecast_days, setting, seed, **options)
         actual = np.log(seen["vol"])
         train_forecast = forecast.drop(forecast_days)
         log_vol, variance = correct_bias(

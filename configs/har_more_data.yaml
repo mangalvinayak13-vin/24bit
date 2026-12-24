@@ -1,0 +1,10 @@
+# Round 2, step 3: more to learn from, for HAR.
+name: har_more_data
+model: har
+start: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+ideas:
+  - {name: five other coins, set: {coins: true}}
+  - {name: an example every 12 hours, set: {every_hours: 12}}
+  - {name: an example every 6 hours, set: {every_hours: 6}}
+  - {name: an example every 3 hours, set: {every_hours: 3}}
+  - {name: an example every hour, set: {every_hours: 1}}

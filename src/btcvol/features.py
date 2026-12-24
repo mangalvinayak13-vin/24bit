@@ -26,17 +26,29 @@ def compared_with_usual(values):
     return logs - logs.rolling(30, min_periods=24).mean()
 
 
-def feature_columns(days, names):
-    """A table with the columns of every feature in `names`."""
+def feature_columns(days, names, start_hour=0):
+    """A table with the columns of every feature in `names`.
+
+    start_hour is the hour at which the days of this table begin (see target.daily_table).
+    """
     tomorrow = days.index + pd.Timedelta(days=1)
+
+    def share(test):
+        """The part of the next 24 hours for which a calendar test is true."""
+        return test(tomorrow) * (1 - start_hour / 24) + test(tomorrow + pd.Timedelta(days=1)) * start_hour / 24
+
+    def is_holiday(dates):
+        return dates.isin(USMarketHolidays().holidays(days.index[0], tomorrow[-1] + pd.Timedelta(days=1)))
+
     log_var = 2 * np.log(days["vol"])
     groups = {
         # ----- the calendar, which is known in advance -----
-        "weekend": lambda: {"weekend": tomorrow.day_of_week >= 5},
-        "sat_sun": lambda: {"saturday": tomorrow.day_of_week == 5, "sunday": tomorrow.day_of_week == 6},
-        "holiday": lambda: {"holiday": tomorrow.isin(
-            USMarketHolidays().holidays(days.index[0], tomorrow[-1]))},
-        "news": lambda: {name: tomorrow.isin(dates) for name, dates in sources.load_events().items()},
+        "weekend": lambda: {"weekend": share(lambda d: d.day_of_week >= 5)},
+        "sat_sun": lambda: {"saturday": share(lambda d: d.day_of_week == 5),
+                            "sunday": share(lambda d: d.day_of_week == 6)},
+        "holiday": lambda: {"holiday": share(is_holiday)},
+        "news": lambda: {name: share(lambda d, dates=dates: d.isin(dates))
+                         for name, dates in sources.load_events().items()},
 
         # ----- from the Bitcoin candles -----
         "daily_return": lambda: {"daily_return": days["daily_return"]},

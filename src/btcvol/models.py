@@ -139,31 +139,59 @@ def fit_line(x, y, day_weights, loss):
     return weights
 
 
-def har(days, train_days, forecast_days, setting, seed):
+def clock_columns(table, start_hour):
+    """Tell the model what time the forecast is made. Sine and cosine make 23:00 close to 00:00."""
+    angle = 2 * np.pi * start_hour / 24
+    return table.assign(clock_sin=np.sin(angle), clock_cos=np.cos(angle))
+
+
+def har_table(days, setting, start_hour, pattern):
+    """All inputs of HAR. The row for day t only holds what was known before t."""
+    inputs = har_inputs(np.log(days["vol"]) - pattern, setting["average"])
+    inputs = inputs.join(feature_columns(days, setting.get("features", ()), start_hour))
+    if "every_hours" in setting:
+        inputs = clock_columns(inputs, start_hour)
+    inputs.insert(0, "constant", 1.0)
+    return inputs.shift(1)
+
+
+def har(days, train_days, forecast_days, setting, seed, extra=()):
     """Linear fit: log vol = a + b*day + c*week + d*month (+ extra features).
 
     Optional settings: features, weekday_adjust (remove the weekday pattern first),
-    half_life (a day this many days old counts half as much), loss ("squared" or "qlike").
+    half_life (a day this many days old counts half as much), loss ("squared" or "qlike"),
+    every_hours and coins (more examples to learn from, given in `extra`).
     """
     log_vol = np.log(days["vol"])
     pattern = 0 * log_vol
     if setting.get("weekday_adjust"):
         pattern = weekday_pattern(log_vol, train_days)
-    inputs = har_inputs(log_vol - pattern, setting["average"])
-    inputs = inputs.join(feature_columns(days, setting.get("features", ())))
-    inputs.insert(0, "constant", 1.0)
-    inputs = inputs.shift(1)  # so the row for day t only holds what was known before t
-
+    inputs = har_table(days, setting, 0, pattern)
     fit_days = recent(train_days, setting["window"])
     # A source that starts late has empty rows at first. Train only where every input exists.
     fit_days = fit_days[inputs.loc[fit_days].notna().all(axis=1)]
-    age = (fit_days[-1] - fit_days).days.to_numpy()
+
+    x, y = [inputs.loc[fit_days]], [(log_vol - pattern).loc[fit_days]]
+    for start_hour, table in extra:
+        more = har_table(table, setting, start_hour, 0)
+        rows = usable_rows(table, more, fit_days[0])
+        x.append(more.loc[rows])
+        y.append(np.log(table["vol"]).loc[rows])
+    x, y = pd.concat(x), pd.concat(y)
+
+    age = (fit_days[-1] - x.index).days.to_numpy()
     half_life = setting.get("half_life")
-    day_weights = 0.5 ** (age / half_life) if half_life else np.ones(len(fit_days))
-    weights = fit_line(inputs.loc[fit_days].to_numpy(), (log_vol - pattern).loc[fit_days].to_numpy(),
-                       day_weights, setting.get("loss", "squared"))
+    day_weights = 0.5 ** (age / half_life) if half_life else np.ones(len(x))
+    weights = fit_line(x.to_numpy(), y.to_numpy(), day_weights, setting.get("loss", "squared"))
+    # Only the usual midnight days are returned, so the bias is measured on those alone.
     all_days = fit_days.append(forecast_days)
     return inputs.loc[all_days] @ weights + pattern.loc[all_days]
+
+
+def usable_rows(table, inputs, first_day):
+    """Rows of an extra table that have an answer and every input."""
+    good = table["vol"].notna() & inputs.notna().all(axis=1)
+    return table.index[good & (table.index >= first_day)]
 
 
 # ---------- LSTM ----------
@@ -184,14 +212,20 @@ class SmallLSTM(torch.nn.Module):
         return self.output(memory[:, -1]).squeeze(1)  # use the memory after the last day
 
 
-def lstm_inputs(days, last_train_day, features=()):
-    """One row per day, scaled so that each column has mean 0 and spread 1."""
-    table = pd.DataFrame({"log_vol": np.log(days["vol"])}).join(feature_columns(days, features))
-    # Mean and spread come from training days only. Using all days would be a leak.
-    training = table.loc[:last_train_day]
+def lstm_table(days, setting, start_hour=0):
+    return pd.DataFrame({"log_vol": np.log(days["vol"])}).join(
+        feature_columns(days, setting.get("features", ()), start_hour))
+
+
+def scaled(table, training, setting, start_hour=0):
+    """Give each column mean 0 and spread 1 over the training days.
+
+    Mean and spread come from training days only. Using all days would be a leak.
+    """
     table = (table - training.mean()) / training.std()
     # A missing day repeats the last known value. Before any value exists, use the average (0).
-    return table.ffill().fillna(0)
+    table = table.ffill().fillna(0)
+    return clock_columns(table, start_hour) if "every_hours" in setting else table
 
 
 def make_windows(inputs, wanted_days):
@@ -201,22 +235,46 @@ def make_windows(inputs, wanted_days):
     return torch.from_numpy(np.stack([values[p - LOOKBACK:p] for p in positions]))
 
 
-def lstm(days, train_days, forecast_days, setting, seed):
-    """Train a small LSTM and return its forecasts."""
+def lstm(days, train_days, forecast_days, setting, seed, extra=()):
+    """Train a small LSTM and return its forecasts.
+
+    Settings: hidden, lr, epochs. Optional: features, window, loss ("squared" or "qlike"),
+    every_hours and coins (more examples to learn from, given in `extra`).
+    """
     torch.manual_seed(seed)   # same seed, same result
     torch.set_num_threads(1)  # many tests run side by side, so each uses one core
 
-    inputs = lstm_inputs(days, train_days[-1], setting.get("features", ()))
-    x = make_windows(inputs, train_days)
-    log_vol = np.log(days.loc[train_days, "vol"])
-    centre, spread = log_vol.mean(), log_vol.std()
-    y = torch.tensor(((log_vol - centre) / spread).to_numpy(dtype=np.float32))
+    table = lstm_table(days, setting)
+    train_days = recent(train_days, setting.get("window"))
+    # If a source starts late, train only from when 30 days of it exist.
+    late = max(table[column].first_valid_index() for column in table)
+    if late > days.index[0] + pd.Timedelta(days=60):
+        train_days = train_days[train_days >= late + pd.Timedelta(days=LOOKBACK)]
+
+    training = table.loc[:train_days[-1]]
+    inputs = scaled(table, training, setting)
+    log_vol = np.log(days["vol"])
+    centre, spread = log_vol.loc[train_days].mean(), log_vol.loc[train_days].std()
+    x = [make_windows(inputs, train_days)]
+    y = [log_vol.loc[train_days]]
+    for start_hour, other in extra:
+        more = scaled(lstm_table(other, setting, start_hour), training, setting, start_hour)
+        rows = usable_rows(other, more, max(train_days[0], other.index[0] + pd.Timedelta(days=LOOKBACK)))
+        x.append(make_windows(more, rows))
+        y.append(np.log(other["vol"]).loc[rows])
+    x = torch.cat(x)
+    y = torch.tensor(((pd.concat(y) - centre) / spread).to_numpy(dtype=np.float32))
 
     net = SmallLSTM(x.shape[2], setting["hidden"])
     optimiser = torch.optim.Adam(net.parameters(), lr=setting["lr"])
     for _ in range(setting["epochs"]):
         for batch in torch.randperm(len(x)).split(64):
-            loss = torch.mean((net(x[batch]) - y[batch]) ** 2)
+            error = y[batch] - net(x[batch])
+            if setting.get("loss") == "qlike":
+                gap = 2 * spread * error  # log of actual variance / forecast variance
+                loss = torch.mean(torch.exp(gap) - gap - 1)
+            else:
+                loss = torch.mean(error ** 2)
             optimiser.zero_grad()
             loss.backward()
             optimiser.step()
