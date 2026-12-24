@@ -52,7 +52,7 @@ def save_forecast(config):
     now = utc_now()
     tomorrow = now.normalize() + pd.Timedelta(days=1)
     candles = candles_until_now()
-    last_candle = candles["time"].iloc[-1] + data.FIVE_MINUTES
+    last_candle = candles["time"].iloc[-1].tz_localize(None) + data.FIVE_MINUTES
     today = target.daily_table(candles)
     # The last hour of the day is one of the strongest inputs, so an early forecast is a worse one.
     if now < tomorrow - pd.Timedelta(minutes=20):
