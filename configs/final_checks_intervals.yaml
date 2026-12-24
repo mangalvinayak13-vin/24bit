@@ -1,0 +1,9 @@
+# Round 2, step 6, for the version with shorter training intervals.
+candidate: har_more_data          # the model being checked (where this list of ideas ended)
+feature_parts:                    # taken out one at a time
+  [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]
+# Everything HAR tried, in order. Used to repeat the choice with earlier years only.
+settings_run: har_settings
+idea_lists: [har_ideas, har_information, har_more_data]
+# Every round 2 run, for the correction for the number of ideas.
+round_2_runs: [har_settings, har_ideas, har_fading, har_information, har_more_data, har_2017, trees]
