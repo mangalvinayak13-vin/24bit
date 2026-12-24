@@ -1,0 +1,39 @@
+# Round 2, step 4: tune boosted trees with the inputs that HAR kept. 30 settings, the limit.
+# on_har: start from HAR's forecast. leaves: size of each tree. min_days: fewest days in a leaf.
+name: trees
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  trees:
+    settings:
+      - {window: 1095, average: vol, on_har: false, lr: 0.05, trees: 60, leaves: 4, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: false, lr: 0.05, trees: 60, leaves: 8, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: false, lr: 0.05, trees: 60, leaves: 4, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: false, lr: 0.05, trees: 120, leaves: 4, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: false, lr: 0.05, trees: 120, leaves: 8, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: false, lr: 0.05, trees: 120, leaves: 4, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: false, lr: 0.03, trees: 250, leaves: 4, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: false, lr: 0.03, trees: 250, leaves: 8, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: false, lr: 0.03, trees: 250, leaves: 4, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, on_har: false, lr: 0.05, trees: 60, leaves: 4, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, on_har: false, lr: 0.05, trees: 60, leaves: 8, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, on_har: false, lr: 0.05, trees: 60, leaves: 4, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, on_har: false, lr: 0.05, trees: 120, leaves: 4, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, on_har: false, lr: 0.05, trees: 120, leaves: 8, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, on_har: false, lr: 0.05, trees: 120, leaves: 4, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, on_har: false, lr: 0.03, trees: 250, leaves: 4, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, on_har: false, lr: 0.03, trees: 250, leaves: 8, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, on_har: false, lr: 0.03, trees: 250, leaves: 4, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.03, trees: 30, leaves: 3, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.03, trees: 30, leaves: 4, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.03, trees: 30, leaves: 4, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.03, trees: 30, leaves: 8, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.05, trees: 60, leaves: 3, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.05, trees: 60, leaves: 4, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.05, trees: 60, leaves: 4, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.05, trees: 60, leaves: 8, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.03, trees: 150, leaves: 3, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.03, trees: 150, leaves: 4, min_days: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.03, trees: 150, leaves: 4, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, on_har: true, lr: 0.03, trees: 150, leaves: 8, min_days: 60, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}

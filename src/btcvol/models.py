@@ -20,6 +20,8 @@ import torch
 from scipy.optimize import minimize
 from scipy.signal import lfilter
 from scipy.special import gammaln
+from sklearn.ensemble import HistGradientBoostingRegressor
+from threadpoolctl import threadpool_limits
 
 from btcvol.features import feature_columns
 
@@ -194,6 +196,32 @@ def usable_rows(table, inputs, first_day):
     return table.index[good & (table.index >= first_day)]
 
 
+# ---------- boosted trees ----------
+
+def trees(days, train_days, forecast_days, setting, seed, extra=()):
+    """Many small decision trees, each one correcting the errors of the trees before it.
+
+    They read the same inputs as HAR. With on_har, the trees start from HAR's forecast instead of
+    from the average, so they only have to learn what a straight line cannot.
+    """
+    log_vol = np.log(days["vol"])
+    fit_days = recent(train_days, setting["window"])
+    # Trees can handle an empty input, so days before DVOL existed can stay.
+    inputs = har_table(days, setting, 0, 0).drop(columns="constant")
+    base = pd.Series(log_vol.loc[fit_days].mean(), index=days.index)
+    if setting.get("on_har"):
+        base = har(days, train_days, forecast_days, setting, seed)
+        fit_days = fit_days.intersection(base.index)
+    model = HistGradientBoostingRegressor(
+        learning_rate=setting["lr"], max_iter=setting["trees"], max_leaf_nodes=setting["leaves"],
+        min_samples_leaf=setting["min_days"], early_stopping=False, random_state=seed)
+    all_days = fit_days.append(forecast_days)
+    with threadpool_limits(1):  # many tests run side by side, so each uses one core
+        model.fit(inputs.loc[fit_days].to_numpy(), (log_vol - base).loc[fit_days].to_numpy())
+        steps = model.predict(inputs.loc[all_days].to_numpy())
+    return base.loc[all_days] + steps
+
+
 # ---------- LSTM ----------
 
 LOOKBACK = 30  # days the LSTM reads, the same reach as HAR
@@ -285,4 +313,5 @@ def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     return pd.Series(forecast * spread + centre, index=all_days)
 
 
-MODELS = {"last_value": last_value, "ewma": ewma, "garch": garch, "har": har, "lstm": lstm}
+MODELS = {"last_value": last_value, "ewma": ewma, "garch": garch, "har": har, "trees": trees,
+          "lstm": lstm}

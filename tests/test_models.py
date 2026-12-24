@@ -13,6 +13,8 @@ SETTINGS = {
     "ewma": {"decay": 0.8},
     "garch": {"window": None, "dist": "t"},
     "har": {"window": None, "average": "log", "features": FEATURES},
+    "trees": {"window": None, "average": "vol", "lr": 0.1, "trees": 20, "leaves": 4, "min_days": 20,
+              "features": FEATURES},
     "lstm": {"hidden": 8, "lr": 0.01, "epochs": 2, "features": FEATURES},
 }
 
