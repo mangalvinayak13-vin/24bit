@@ -124,12 +124,16 @@ def rivals(pool, config):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("check", choices=["remove", "earlier", "luck", "rivals"])
-    check = parser.parse_args().check
-    config = read_config("final_checks")
+    parser.add_argument("--config", default="final_checks")
+    options = parser.parse_args()
+    check, config = options.check, read_config(options.config)
     if check == "luck":
         luck(config)
         return
-    with experiments.start_pool(experiments.load_days()) as pool:
+    # The candidate, or the ideas it came from, may use extra examples.
+    wanted = [experiments.load_result(config["candidate"])[0]]
+    wanted += [idea.get("set", {}) for name in config["idea_lists"] for idea in read_config(name)["ideas"]]
+    with experiments.start_pool(experiments.load_days(), experiments.load_all_extra(wanted)) as pool:
         {"remove": remove_parts, "earlier": earlier_years, "rivals": rivals}[check](pool, config)
 
 

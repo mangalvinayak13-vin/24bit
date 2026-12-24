@@ -120,6 +120,8 @@ def walk_forward(model, days, setting, seed, first_month, last_month, extra=()):
         # Cut the table at the end of the month, so later months cannot leak in.
         seen = days.loc[:month.end_time]
         more = extra_examples(extra, setting, days, month.start_time)
+        if ("every_hours" in setting or setting.get("coins")) and not more:
+            raise ValueError("This setting needs extra examples, but none were given.")
         options = {"extra": more} if more else {}
         forecast = model(seen, train_days, forecast_days, setting, seed, **options)
         actual = np.log(seen["vol"])
