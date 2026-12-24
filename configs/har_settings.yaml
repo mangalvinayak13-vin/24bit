@@ -1,0 +1,32 @@
+# Round 2, step 1: tune HAR with its round 1 features. half_life: a day this old counts half.
+name: har_settings
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  har:
+    settings:
+      - {window: null, half_life: null, average: log, features: [weekend, daily_return, negative_return, volume]}
+      - {window: 1095, half_life: null, average: log, features: [weekend, daily_return, negative_return, volume]}
+      - {window: 730, half_life: null, average: log, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 1460, average: log, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 1095, average: log, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 730, average: log, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 365, average: log, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 180, average: log, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: null, average: vol, features: [weekend, daily_return, negative_return, volume]}
+      - {window: 1095, half_life: null, average: vol, features: [weekend, daily_return, negative_return, volume]}
+      - {window: 730, half_life: null, average: vol, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 1460, average: vol, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 1095, average: vol, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 730, average: vol, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 365, average: vol, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 180, average: vol, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: null, average: var, features: [weekend, daily_return, negative_return, volume]}
+      - {window: 1095, half_life: null, average: var, features: [weekend, daily_return, negative_return, volume]}
+      - {window: 730, half_life: null, average: var, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 1460, average: var, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 1095, average: var, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 730, average: var, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 365, average: var, features: [weekend, daily_return, negative_return, volume]}
+      - {window: null, half_life: 180, average: var, features: [weekend, daily_return, negative_return, volume]}

@@ -88,6 +88,24 @@ def keep_for_har(without, with_feature):
     return overall < 0 and better >= 3, f"overall {overall:+.4f}, {better} of {len(by_year)} years improved"
 
 
+def keep_idea(without, with_idea):
+    """The round 2 rule. Inputs: forecast tables with the columns seed and qlike.
+
+    Keep an idea if QLIKE falls by at least 1%, and it falls in at least 3 of the 4 years
+    (one seed) or for at least 4 of the 5 seeds.
+    """
+    before, after = without["qlike"].mean(), with_idea["qlike"].mean()
+    change = after / before - 1
+    if without["seed"].nunique() > 1:
+        groups, needed, word = "seed", 4, "seeds"
+    else:
+        groups, needed, word = without.index.year, 3, "years"
+    difference = with_idea.groupby(groups)["qlike"].mean() - without.groupby(groups)["qlike"].mean()
+    better = int((difference < 0).sum())
+    keep = change <= -0.01 and better >= needed
+    return keep, f"{before:.4f} -> {after:.4f} ({change:+.1%}), better in {better} of {len(difference)} {word}"
+
+
 # ---------- comparing two models ----------
 
 def difference_range(difference, block=20, repeats=5000, seed=0):

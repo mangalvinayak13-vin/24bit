@@ -2,9 +2,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from btcvol import evaluate, models
+from btcvol import evaluate, features, models, sources
 
 FEATURES = ["weekend", "daily_return", "negative_return", "volume"]
+ALL_FEATURES = FEATURES + ["sat_sun", "holiday", "news", "trades", "buy_share", "up_down", "jump",
+                           "last_hours", "harq", "long_memory", "dvol", "funding",
+                           "open_interest", "vix", "dollar", "placebo"]
 SETTINGS = {
     "last_value": {},
     "ewma": {"decay": 0.8},
@@ -19,11 +22,16 @@ def fake_days(n=400):
     random = np.random.default_rng(0)
     slow = pd.Series(random.normal(0, 1, n)).ewm(alpha=0.1).mean().to_numpy()
     vol = np.exp(-3.7 + 2 * slow)
-    return pd.DataFrame({
+    table = pd.DataFrame({
         "vol": vol,
         "daily_return": random.normal(0, 1, n) * vol,
         "volume": np.exp(random.normal(10, 0.3, n)),
     }, index=pd.date_range("2021-01-01", periods=n, freq="D"))
+    for name in ["trades", "dvol", "open_interest", "vix", "dollar", "placebo", "funding", "buy_share"]:
+        table[name] = random.uniform(0.3, 0.7, n)
+    for name in ["up_var", "down_var", "smooth_var", "last_hour_var", "last_6h_var", "quarticity"]:
+        table[name] = vol ** (4 if name == "quarticity" else 2) * random.uniform(0.3, 0.7, n)
+    return table
 
 
 @pytest.mark.parametrize("name", list(models.MODELS))
@@ -40,6 +48,57 @@ def test_changing_the_future_never_changes_a_forecast(name):
     np.testing.assert_allclose(before[same], after[same])
     # And check that the test can fail: later forecasts should have moved.
     assert not np.allclose(before[~same], after[~same])
+
+
+@pytest.fixture
+def no_files(monkeypatch):
+    """Use made-up news dates, so the tests need no downloads."""
+    dates = pd.date_range("2021-01-13", periods=24, freq="30D")
+    monkeypatch.setattr(sources, "load_events", lambda: {"inflation": dates, "interest_rate": dates + pd.Timedelta(days=9)})
+
+
+@pytest.mark.parametrize("name", ALL_FEATURES)
+def test_no_feature_looks_ahead(name, no_files):
+    """Spoil every day after day 380. No feature row up to day 380 may change."""
+    days = fake_days()
+    spoiled = days.copy()
+    spoiled.iloc[381:] *= 5
+    before = features.feature_columns(days, [name])
+    after = features.feature_columns(spoiled, [name])
+    pd.testing.assert_frame_equal(before.iloc[:381], after.iloc[:381])
+    assert before.iloc[100:].notna().all().all()
+
+
+@pytest.mark.parametrize("extra", [{"weekday_adjust": True}, {"half_life": 90}, {"loss": "qlike"}])
+def test_har_options_do_not_look_ahead(extra, no_files):
+    days = fake_days()
+    spoiled = days.copy()
+    spoiled.iloc[380:] *= 5
+    usable = evaluate.usable_days(days)
+    train_days, forecast_days = usable[usable < days.index[350]], usable[usable >= days.index[350]]
+    setting = {"window": None, "average": "var", "features": ALL_FEATURES, **extra}
+    before = models.har(days, train_days, forecast_days, setting, 0)
+    after = models.har(spoiled, train_days, forecast_days, setting, 0)
+    same = before.index <= days.index[380]
+    np.testing.assert_allclose(before[same], after[same])
+    assert not np.allclose(before[~same], after[~same])
+
+
+def test_qlike_fit_is_better_on_qlike_than_the_usual_fit():
+    random = np.random.default_rng(0)
+    x = np.column_stack([np.ones(2000), random.normal(size=2000)])
+    y = x @ [-3.7, 0.4] + random.gumbel(0, 0.4, 2000)  # errors that lean to one side
+    def score(loss):
+        ratio = np.exp(2 * (y - x @ models.fit_line(x, y, np.ones(2000), loss)))
+        return np.mean(ratio - np.log(ratio) - 1)
+    assert score("qlike") < score("squared")
+
+
+def test_us_holidays():
+    index = pd.date_range("2024-12-20", "2025-01-05", freq="D")
+    table = features.feature_columns(pd.DataFrame({"vol": 0.02}, index=index), ["holiday"])
+    eve = table.index[table["holiday"] == 1]  # the row before the holiday knows it is coming
+    assert list(eve.strftime("%m-%d")) == ["12-24", "12-31"]
 
 
 def test_garch_variance_matches_a_plain_loop():

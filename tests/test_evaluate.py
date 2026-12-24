@@ -77,3 +77,11 @@ def test_past_cutoffs_ignore_the_month_being_forecast():
     april = index[index >= "2021-04-01"]
     np.testing.assert_array_equal(
         evaluate.past_cutoffs(days, april), evaluate.past_cutoffs(spoiled, april))
+
+
+def test_round_2_rule_needs_one_percent_and_three_years():
+    days = pd.to_datetime(["2022-06-01", "2023-06-01", "2024-06-01", "2025-06-01"])
+    old = pd.DataFrame({"seed": 0, "qlike": 1.0}, index=days)
+    assert evaluate.keep_idea(old, old.assign(qlike=[0.9, 0.9, 0.9, 1.1]))[0]
+    assert not evaluate.keep_idea(old, old.assign(qlike=0.995))[0]             # too small
+    assert not evaluate.keep_idea(old, old.assign(qlike=[0.1, 0.1, 1.1, 1.1]))[0]  # two years only

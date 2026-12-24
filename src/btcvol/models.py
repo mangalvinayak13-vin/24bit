@@ -21,6 +21,8 @@ from scipy.optimize import minimize
 from scipy.signal import lfilter
 from scipy.special import gammaln
 
+from btcvol.features import feature_columns
+
 
 # ---------- helpers ----------
 
@@ -29,20 +31,11 @@ def recent(train_days, window):
     return train_days if window is None else train_days[-window:]
 
 
-def extra_features(days):
-    """The optional features. Row s holds what is known at the end of day s."""
-    log_volume = np.log(days["volume"])
-    usual_volume = log_volume.rolling(30, min_periods=24).mean()
-    tomorrow = days.index + pd.Timedelta(days=1)
-    return pd.DataFrame({
-        # The calendar is known in advance, so looking at tomorrow's weekday is not cheating.
-        "weekend": (tomorrow.day_of_week >= 5).astype(float),
-        "daily_return": days["daily_return"],
-        # Volatility often rises more after falls than after gains.
-        "negative_return": days["daily_return"].clip(upper=0),
-        # Trading volume drifts over the years, so compare it with its own recent average.
-        "volume": log_volume - usual_volume,
-    }, index=days.index)
+def weekday_pattern(log_vol, train_days):
+    """How far each weekday usually is from the average, learned from training days only."""
+    known = log_vol.loc[train_days]
+    usual = known.groupby(known.index.day_of_week).mean() - known.mean()
+    return pd.Series(log_vol.index.day_of_week, index=log_vol.index).map(usual).fillna(0)
 
 
 # ---------- simple rivals ----------
@@ -116,29 +109,61 @@ def garch(days, train_days, forecast_days, setting, seed):
 
 # ---------- HAR ----------
 
-def har_inputs(days, average, features=()):
-    """1-day, 7-day and 30-day average volatility, known at the end of the day before."""
-    vol = np.log(days["vol"]) if average == "log" else days["vol"]
+def har_inputs(log_vol, average):
+    """1-day, 7-day and 30-day average volatility, known at the end of each day."""
+    # Average the logs, the volatility, or the variance. The last one lets wild days count most.
+    power = {"log": 0, "vol": 1, "var": 2}[average]
+    values = np.exp(power * log_vol) if power else log_vol
     table = pd.DataFrame({
-        "day": vol,
-        "week": vol.rolling(7, min_periods=5).mean(),
-        "month": vol.rolling(30, min_periods=24).mean(),
+        "day": values,
+        "week": values.rolling(7, min_periods=5).mean(),
+        "month": values.rolling(30, min_periods=24).mean(),
     })
-    if average != "log":
-        table = np.log(table)
-    for name in features:
-        table[name] = extra_features(days)[name]
-    return table.shift(1)  # so the row for day t only holds what was known before t
+    return np.log(table) / power if power else table
+
+
+def fit_line(x, y, day_weights, loss):
+    """Find the weights of a straight-line fit."""
+    root = np.sqrt(day_weights)
+    weights = np.linalg.lstsq(x * root[:, None], y * root, rcond=None)[0]
+    if loss == "qlike":
+        # Start from the usual fit, then walk downhill on QLIKE itself (Newton's method).
+        for _ in range(50):
+            ratio = np.exp(2 * (y - x @ weights))
+            slope = x.T @ (day_weights * (1 - ratio))
+            curve = (x * (day_weights * 2 * ratio)[:, None]).T @ x
+            step = np.linalg.lstsq(curve, slope, rcond=None)[0]
+            weights = weights - step
+            if np.abs(step).max() < 1e-9:
+                break
+    return weights
 
 
 def har(days, train_days, forecast_days, setting, seed):
-    """Linear fit: log vol = a + b*day + c*week + d*month (+ extra features)."""
-    fit_days = recent(train_days, setting["window"])
-    inputs = har_inputs(days, setting["average"], setting.get("features", ()))
+    """Linear fit: log vol = a + b*day + c*week + d*month (+ extra features).
+
+    Optional settings: features, weekday_adjust (remove the weekday pattern first),
+    half_life (a day this many days old counts half as much), loss ("squared" or "qlike").
+    """
+    log_vol = np.log(days["vol"])
+    pattern = 0 * log_vol
+    if setting.get("weekday_adjust"):
+        pattern = weekday_pattern(log_vol, train_days)
+    inputs = har_inputs(log_vol - pattern, setting["average"])
+    inputs = inputs.join(feature_columns(days, setting.get("features", ())))
     inputs.insert(0, "constant", 1.0)
-    answers = np.log(days.loc[fit_days, "vol"])
-    weights = np.linalg.lstsq(inputs.loc[fit_days].to_numpy(), answers.to_numpy(), rcond=None)[0]
-    return inputs.loc[fit_days.append(forecast_days)] @ weights
+    inputs = inputs.shift(1)  # so the row for day t only holds what was known before t
+
+    fit_days = recent(train_days, setting["window"])
+    # A source that starts late has empty rows at first. Train only where every input exists.
+    fit_days = fit_days[inputs.loc[fit_days].notna().all(axis=1)]
+    age = (fit_days[-1] - fit_days).days.to_numpy()
+    half_life = setting.get("half_life")
+    day_weights = 0.5 ** (age / half_life) if half_life else np.ones(len(fit_days))
+    weights = fit_line(inputs.loc[fit_days].to_numpy(), (log_vol - pattern).loc[fit_days].to_numpy(),
+                       day_weights, setting.get("loss", "squared"))
+    all_days = fit_days.append(forecast_days)
+    return inputs.loc[all_days] @ weights + pattern.loc[all_days]
 
 
 # ---------- LSTM ----------
@@ -161,9 +186,7 @@ class SmallLSTM(torch.nn.Module):
 
 def lstm_inputs(days, last_train_day, features=()):
     """One row per day, scaled so that each column has mean 0 and spread 1."""
-    table = pd.DataFrame({"log_vol": np.log(days["vol"])})
-    for name in features:
-        table[name] = extra_features(days)[name]
+    table = pd.DataFrame({"log_vol": np.log(days["vol"])}).join(feature_columns(days, features))
     # Mean and spread come from training days only. Using all days would be a leak.
     training = table.loc[:last_train_day]
     table = (table - training.mean()) / training.std()

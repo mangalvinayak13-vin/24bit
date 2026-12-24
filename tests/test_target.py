@@ -12,7 +12,7 @@ def fake_candles(days=3, seed=0):
     return pd.DataFrame({
         "time": pd.date_range("2024-01-01", periods=n, freq="5min", tz="UTC"),
         "close": 100 * np.exp(np.cumsum(steps)),
-        "volume": 1.0,
+        "volume": 1.0, "trades": 10, "bought": 0.5,
     })
 
 
@@ -43,3 +43,24 @@ def test_day_under_90_percent_is_dropped_but_keeps_its_row():
     candles = fake_candles().drop(index=range(400, 440)).reset_index(drop=True)
     table = daily_table(candles)
     assert len(table) == 3 and np.isnan(table["vol"].iloc[1])
+
+
+def test_up_and_down_moves_add_up_to_the_whole():
+    table = daily_table(fake_candles())
+    np.testing.assert_allclose(table["up_var"] + table["down_var"], table["vol"] ** 2)
+
+
+def test_one_big_jump_counts_for_less_in_smooth_variance():
+    candles = fake_candles()
+    candles.loc[400:, "close"] *= 1.05  # one sudden 5% move on day 2
+    row = daily_table(candles).iloc[1]
+    assert row["smooth_var"] < 0.3 * row["vol"] ** 2
+    assert daily_table(fake_candles()).iloc[1]["smooth_var"] == pytest.approx(0.001 ** 2 * 288, rel=0.25)
+
+
+def test_last_hours_are_on_the_scale_of_a_full_day():
+    candles = fake_candles()
+    candles["close"] = 100 * np.exp(0.001 * np.arange(len(candles)))  # equal moves all day
+    row = daily_table(candles).iloc[1]
+    assert row["last_hour_var"] == pytest.approx(row["vol"] ** 2)
+    assert row["last_6h_var"] == pytest.approx(row["vol"] ** 2)

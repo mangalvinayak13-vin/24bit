@@ -1,0 +1,171 @@
+"""Information from outside the Bitcoin price: options, futures, US markets and US news dates.
+
+Every function returns daily values where the row for day s holds only what was already
+published when day s ended at 00:00 UTC. All sources are free and need no account.
+"""
+
+import io
+import json
+import re
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+
+import pandas as pd
+
+from btcvol.data import DATA_DIR, fetch
+
+RAW_DIR = DATA_DIR / "raw_other"
+DAILY_FILE = DATA_DIR / "other_daily.csv"
+EVENTS_FILE = DATA_DIR / "us_events.csv"
+FUTURES_URL = "https://data.binance.vision/data/futures/um"
+
+
+def fetch_once(url, name):
+    """Download a file into data/raw_other, or read it from there if we already have it."""
+    path = RAW_DIR / name
+    if not path.exists():
+        content = fetch(url)
+        if content is None:
+            return None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".part")
+        partial.write_bytes(content)
+        partial.rename(path)
+    return path.read_bytes()
+
+
+def last_of_day(values):
+    """The last value of each UTC day. A value stamped exactly 00:00 belongs to the new day."""
+    return values.groupby(values.index.normalize()).last()
+
+
+# ---------- options and futures ----------
+
+def dvol(first_day, last_day):
+    """Deribit's DVOL: the yearly volatility that option prices imply for the next 30 days."""
+    parts = []
+    for month in pd.period_range(first_day, last_day, freq="M"):
+        # 1000 hourly candles fit in one reply, so a month (744 hours) is safe.
+        start = int(month.start_time.timestamp() * 1000)
+        end = int(month.end_time.timestamp() * 1000)
+        url = ("https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC"
+               f"&start_timestamp={start}&end_timestamp={end}&resolution=3600")
+        # The current month is not complete, so its file is named by day.
+        name = f"dvol-{month}.json" if month.end_time < last_day else f"dvol-{month}-to-{last_day:%d}.json"
+        rows = json.loads(fetch_once(url, name))["result"]["data"]
+        parts.append(pd.DataFrame(rows, columns=["time", "open", "high", "low", "close"]))
+    table = pd.concat(parts)
+    # The time is when the hour starts. The 23:00 candle closes at midnight, so it is known then.
+    table.index = pd.to_datetime(table["time"], unit="ms")
+    return last_of_day(table["close"])
+
+
+def funding_rate(first_day, last_day):
+    """The average of the day's funding payments (about 3): positive when buyers pay sellers."""
+    parts = []
+    for month in pd.period_range(first_day, last_day, freq="M"):
+        name = f"BTCUSDT-fundingRate-{month}.zip"
+        content = fetch_once(f"{FUTURES_URL}/monthly/fundingRate/BTCUSDT/{name}", name)
+        if content is not None:
+            parts.append(pd.read_csv(io.BytesIO(content), compression="zip"))
+    table = pd.concat(parts)
+    table.index = pd.to_datetime(table["calc_time"], unit="ms")
+    return table["last_funding_rate"].groupby(table.index.normalize()).mean()
+
+
+def open_interest(first_day, last_day):
+    """Bitcoin held in open futures contracts, at the last reading of each day."""
+    def one_day(day):
+        name = f"BTCUSDT-metrics-{day:%Y-%m-%d}.zip"
+        content = fetch_once(f"{FUTURES_URL}/daily/metrics/BTCUSDT/{name}", f"metrics/{name}")
+        if content is None:
+            return None
+        table = pd.read_csv(io.BytesIO(content), compression="zip")
+        times = pd.to_datetime(table["create_time"])
+        table = table[times.dt.normalize() == day]  # some files end with the next midnight
+        return table["sum_open_interest"].iloc[-1] if len(table) else None
+
+    days = pd.date_range(first_day, last_day, freq="D")
+    with ThreadPoolExecutor(16) as pool:
+        values = pd.Series(list(pool.map(one_day, days)), index=days, dtype=float)
+    return values.where(values > 0)  # a zero is a broken reading
+
+
+# ---------- US markets ----------
+
+def vix(last_day):
+    """The VIX: like DVOL, but for US shares. It closes at 21:15 UTC at the latest."""
+    content = fetch_once("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+                         f"vix-{last_day:%Y-%m-%d}.csv")
+    table = pd.read_csv(io.BytesIO(content))
+    return pd.Series(table["CLOSE"].to_numpy(), index=pd.to_datetime(table["DATE"]))
+
+
+def dollar(last_day):
+    """Strength of the US dollar (the Federal Reserve's broad index).
+
+    The Fed publishes a whole week at once, on the Monday after it (Tuesday if Monday is a
+    holiday). We date each value on the Tuesday after its week, so it is never used too early.
+    """
+    content = fetch_once("https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS&cosd=2017-01-01",
+                         f"dollar-{last_day:%Y-%m-%d}.csv")
+    table = pd.read_csv(io.BytesIO(content), index_col=0, parse_dates=True).iloc[:, 0].dropna()
+    published = table.index + pd.to_timedelta(8 - table.index.day_of_week, unit="D")
+    return table.groupby(published).last()  # the newest value of each published week
+
+
+# ---------- US news dates ----------
+
+def inflation_dates(last_day):
+    """Days on which US inflation (CPI) was published, from the St. Louis Fed's archive."""
+    page = fetch_once("https://alfred.stlouisfed.org/series/downloaddata?seid=CPIAUCSL",
+                      f"cpi-dates-{last_day:%Y-%m-%d}.html").decode()
+    days = pd.Series(sorted(set(pd.to_datetime(re.findall(r'value="(20\d\d-\d\d-\d\d)"', page)))))
+    # The archive also lists small corrections a few days before a release. Keep the release.
+    return days[~(days.diff().shift(-1) < pd.Timedelta(days=12))].tolist()
+
+
+def interest_rate_dates(last_day):
+    """Days of planned Federal Reserve decisions, from its own calendar."""
+    page = fetch_once("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+                      f"fomc-{last_day:%Y-%m-%d}.html").decode()
+    days = sorted(set(pd.to_datetime(re.findall(r"fomcpresconf(20\d{6})", page))))
+    # Two emergency meetings in March 2020 were not announced in advance.
+    return [day for day in days if day not in pd.to_datetime(["2020-03-03", "2020-03-15"])]
+
+
+# ---------- save and load ----------
+
+def download_other(last_day):
+    """Fetch every source and save two small tables. Returns when each source starts."""
+    last_day = pd.Timestamp(last_day)
+    table = pd.DataFrame({
+        "dvol": dvol("2021-03-25", last_day),
+        "funding": funding_rate("2020-01", last_day),
+        "open_interest": open_interest("2020-09-01", last_day),
+        "vix": vix(last_day),
+        "dollar": dollar(last_day),
+    }).loc["2017-01-01":last_day]
+    table.index.name = "day"
+    table.to_csv(DAILY_FILE)
+    events = [(day, "inflation") for day in inflation_dates(last_day)]
+    events += [(day, "interest_rate") for day in interest_rate_dates(last_day)]
+    pd.DataFrame(events, columns=["day", "event"]).to_csv(EVENTS_FILE, index=False)
+    return table.apply(lambda column: f"{column.first_valid_index():%Y-%m-%d}, {column.count()} values")
+
+
+def add_other(days):
+    """Add the outside information to the daily Bitcoin table.
+
+    On a day without a new value the last published one is repeated, for at most 10 days.
+    Nothing is filled in before a source begins.
+    """
+    calendar = pd.date_range("2017-01-01", days.index[-1], freq="D")
+    table = pd.read_csv(DAILY_FILE, index_col="day", parse_dates=["day"])
+    return days.join(table.reindex(calendar).ffill(limit=10))
+
+
+def load_events():
+    """{'inflation': dates, 'interest_rate': dates}"""
+    table = pd.read_csv(EVENTS_FILE, parse_dates=["day"])
+    return {name: pd.DatetimeIndex(group["day"]) for name, group in table.groupby("event")}

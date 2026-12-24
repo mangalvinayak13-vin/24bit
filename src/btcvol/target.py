@@ -27,6 +27,14 @@ def daily_table(candles):
     daily_return  log change from the previous close to this day's close
     volume        bitcoin traded, scaled up for missing candles like the variance
     n_returns     how many 5-minute returns the day had (288 is a full day)
+
+    The rest are extra descriptions of the day, used only as inputs:
+    up_var, down_var       the variance made by up-moves and by down-moves
+    smooth_var             the variance without sudden jumps (bipower variation)
+    quarticity             how uncertain the day's variance itself is
+    last_hour_var, last_6h_var   variance of the end of the day, scaled to a full day
+    trades                 number of trades, scaled up for missing candles
+    buy_share              share of the volume where the buyer was the impatient side
     """
     day = candles["time"].dt.tz_localize(None).dt.normalize()
     returns = five_minute_returns(candles)
@@ -47,8 +55,24 @@ def daily_table(candles):
         "n_returns": n_returns,
     })
 
+    scale = RETURNS_PER_DAY / n_returns.where(n_returns > 0)
+    table["up_var"] = (returns.clip(lower=0) ** 2).groupby(day).sum() * scale
+    table["down_var"] = (returns.clip(upper=0) ** 2).groupby(day).sum() * scale
+    # A jump is one huge return between two ordinary ones. Multiplying neighbours makes a
+    # single huge return count far less than squaring it does.
+    neighbours = (returns.abs() * returns.abs().shift(1)).groupby(day)
+    table["smooth_var"] = np.pi / 2 * neighbours.mean() * RETURNS_PER_DAY
+    table["quarticity"] = (returns ** 4).groupby(day).mean() * RETURNS_PER_DAY ** 2 / 3
+    hour = candles["time"].dt.hour
+    for name, first_hour, full in [("last_hour_var", 23, 12), ("last_6h_var", 18, 72)]:
+        late = (returns ** 2).where(hour >= first_hour).groupby(day)
+        # Half of the returns must be there, otherwise we say we do not know.
+        table[name] = (late.mean() * RETURNS_PER_DAY).where(late.count() >= full / 2)
+    table["trades"] = candles["trades"].groupby(day).sum() * RETURNS_PER_DAY / n_candles
+    table["buy_share"] = candles["bought"].groupby(day).sum() / candles["volume"].groupby(day).sum()
+
     enough = table["n_returns"] >= MIN_SHARE * RETURNS_PER_DAY
-    table.loc[~enough, ["vol", "volume"]] = np.nan
+    table.loc[~enough, table.columns.difference(["daily_return", "n_returns"])] = np.nan
 
     # Put every calendar day in the table, so that "the next row" always means
     # "the next day", even if a day had no candles at all.
