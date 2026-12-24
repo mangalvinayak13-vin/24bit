@@ -1,0 +1,39 @@
+# Round 2, step 4: tune the LSTM. 30 settings, the limit.
+name: lstm_settings
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  lstm:
+    seeds: [0, 1, 2, 3, 4]
+    settings:
+      - {hidden: 32, lr: 0.003, epochs: 30, features: [weekend, negative_return]}
+      - {hidden: 32, lr: 0.003, epochs: 60, features: [weekend, negative_return]}
+      - {hidden: 32, lr: 0.003, epochs: 80, features: [weekend, negative_return]}
+      - {hidden: 64, lr: 0.003, epochs: 20, features: [weekend, negative_return]}
+      - {hidden: 64, lr: 0.003, epochs: 40, features: [weekend, negative_return]}
+      - {hidden: 64, lr: 0.001, epochs: 40, features: [weekend, negative_return]}
+      - {hidden: 64, lr: 0.001, epochs: 80, features: [weekend, negative_return]}
+      - {hidden: 16, lr: 0.003, epochs: 80, features: [weekend, negative_return]}
+      - {hidden: 32, lr: 0.003, epochs: 20, features: [weekend, negative_return], window: 1095}
+      - {hidden: 32, lr: 0.003, epochs: 40, features: [weekend, negative_return], window: 1095}
+      - {hidden: 8, lr: 0.003, epochs: 10, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {hidden: 8, lr: 0.003, epochs: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {hidden: 16, lr: 0.003, epochs: 5, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {hidden: 16, lr: 0.003, epochs: 10, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {hidden: 16, lr: 0.003, epochs: 20, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {hidden: 32, lr: 0.003, epochs: 5, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {hidden: 32, lr: 0.003, epochs: 10, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {hidden: 16, lr: 0.003, epochs: 10, features: [sat_sun, negative_return, last_hours, dvol]}
+      - {hidden: 16, lr: 0.003, epochs: 20, features: [sat_sun, negative_return, last_hours, dvol]}
+      - {hidden: 8, lr: 0.003, epochs: 3, features: [weekend, negative_return], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 8, lr: 0.003, epochs: 10, features: [weekend, negative_return], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 8, lr: 0.003, epochs: 30, features: [weekend, negative_return], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 16, lr: 0.003, epochs: 3, features: [weekend, negative_return], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 16, lr: 0.003, epochs: 10, features: [weekend, negative_return], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 32, lr: 0.001, epochs: 10, features: [weekend, negative_return], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 8, lr: 0.003, epochs: 3, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 8, lr: 0.003, epochs: 10, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 8, lr: 0.001, epochs: 5, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 16, lr: 0.003, epochs: 3, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}
+      - {hidden: 16, lr: 0.001, epochs: 3, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest], on_har: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}

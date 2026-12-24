@@ -72,6 +72,18 @@ def test_no_feature_looks_ahead(name, no_files):
     assert before.iloc[100:].notna().all().all()
 
 
+def test_lstm_on_top_of_har_does_not_look_ahead():
+    days = fake_days()
+    spoiled = days.copy()
+    spoiled.iloc[380:] *= 5
+    usable = evaluate.usable_days(days)
+    train_days, forecast_days = usable[usable < days.index[350]], usable[usable >= days.index[350]]
+    setting = {**SETTINGS["lstm"], "on_har": SETTINGS["har"]}
+    before = models.lstm(days, train_days, forecast_days, setting, 0)
+    after = models.lstm(spoiled, train_days, forecast_days, setting, 0)
+    np.testing.assert_allclose(before.loc[:days.index[380]], after.loc[:days.index[380]])
+
+
 @pytest.mark.parametrize("extra", [{"weekday_adjust": True}, {"half_life": 90}, {"loss": "qlike"}])
 def test_har_options_do_not_look_ahead(extra, no_files):
     days = fake_days()

@@ -137,7 +137,8 @@ began with the interval study.
 4. **Models:** boosted trees; LSTM trained on QLIKE; larger and longer-trained LSTMs; the
    average of the best models; a range and the chance of a WILD day. Also (added before step 4
    was tested) bias measured on earlier unseen months instead of training days, for every method:
-   up to 365 past days of the model's own unseen forecasts, once there are at least 180.
+   up to 365 past days of the model's own unseen forecasts, once there are at least 180. And an
+   LSTM that starts from HAR's forecast and only corrects it, an option the trees also got.
 5. **Interval study:** inputs measured from 1 second to 30 minutes.
 6. **Final checks:** DVOL as a rival; a correction for the number of ideas tried; repeating the
    choice with earlier years only; removing each part in turn; a separate code review. Then

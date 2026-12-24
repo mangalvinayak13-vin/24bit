@@ -271,7 +271,8 @@ def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     """Train a small LSTM and return its forecasts.
 
     Settings: hidden, lr, epochs. Optional: features, window, loss ("squared" or "qlike"),
-    every_hours and coins (more examples to learn from, given in `extra`).
+    every_hours and coins (more examples to learn from, given in `extra`), and on_har: a HAR
+    setting whose forecast the LSTM starts from, so that it only learns HAR's errors.
     """
     torch.manual_seed(seed)   # same seed, same result
     torch.set_num_threads(1)  # many tests run side by side, so each uses one core
@@ -286,6 +287,13 @@ def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     training = table.loc[:train_days[-1]]
     inputs = scaled(table, training, setting)
     log_vol = np.log(days["vol"])
+    base = 0 * log_vol
+    if "on_har" in setting:
+        if extra:
+            raise ValueError("on_har and extra examples cannot be combined")
+        base = har(days, train_days, forecast_days, setting["on_har"], seed)
+        train_days = train_days.intersection(base.index)
+        log_vol = log_vol - base  # what is left to learn
     centre, spread = log_vol.loc[train_days].mean(), log_vol.loc[train_days].std()
     x = [make_windows(inputs, train_days)]
     y = [log_vol.loc[train_days]]
@@ -314,7 +322,7 @@ def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     all_days = train_days.append(forecast_days)
     with torch.no_grad():
         forecast = net(make_windows(inputs, all_days)).numpy().astype(float)
-    return pd.Series(forecast * spread + centre, index=all_days)
+    return pd.Series(forecast * spread + centre, index=all_days) + base.loc[all_days]
 
 
 MODELS = {"last_value": last_value, "ewma": ewma, "garch": garch, "har": har, "trees": trees,
