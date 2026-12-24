@@ -7,8 +7,8 @@ import pandas as pd
 
 from btcvol import sources
 
-yesterday = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize() - pd.Timedelta(days=1)
-starts = sources.download_other(yesterday)
+today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+starts = sources.download_other(today)
 print("Source starts on")
 print(starts.to_string())
 for name, dates in sources.load_events().items():

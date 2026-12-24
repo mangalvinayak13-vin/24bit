@@ -36,6 +36,11 @@ def fetch_once(url, name):
     return path.read_bytes()
 
 
+def time_stamp():
+    """Goes into the name of files that change, so that an old copy is never used by mistake."""
+    return f"{pd.Timestamp.now(tz='UTC'):%Y-%m-%d-%H%M}"
+
+
 # ---------- options and futures ----------
 
 def dvol(first_day, last_day):
@@ -50,8 +55,8 @@ def dvol(first_day, last_day):
         end = int(month.end_time.timestamp() * 1000)
         url = ("https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC"
                f"&start_timestamp={start}&end_timestamp={end}&resolution=3600")
-        # The current month is not complete, so its file is named by day.
-        name = f"dvol-{month}.json" if month.end_time < last_day else f"dvol-{month}-to-{last_day:%d}.json"
+        # The current month is not complete, so its file is named by the minute it was fetched.
+        name = f"dvol-{month}.json" if month.end_time < last_day else f"dvol-{month}-{time_stamp()}.json"
         rows = json.loads(fetch_once(url, name))["result"]["data"]
         parts.append(pd.DataFrame(rows, columns=["time", "open", "high", "low", "close"]))
     table = pd.concat(parts)
@@ -97,22 +102,22 @@ def open_interest(first_day, last_day):
 
 # ---------- US markets ----------
 
-def vix(last_day):
+def vix():
     """The VIX: like DVOL, but for US shares. It closes at 21:15 UTC at the latest."""
     content = fetch_once("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
-                         f"vix-{last_day:%Y-%m-%d}.csv")
+                         f"vix-{time_stamp()}.csv")
     table = pd.read_csv(io.BytesIO(content))
     return pd.Series(table["CLOSE"].to_numpy(), index=pd.to_datetime(table["DATE"]))
 
 
-def dollar(last_day):
+def dollar():
     """Strength of the US dollar (the Federal Reserve's broad index).
 
     The Fed publishes a whole week at once, on the Monday after it (Tuesday if Monday is a
     holiday). We date each value on the Tuesday after its week, so it is never used too early.
     """
     content = fetch_once("https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS&cosd=2017-01-01",
-                         f"dollar-{last_day:%Y-%m-%d}.csv")
+                         f"dollar-{time_stamp()}.csv")
     table = pd.read_csv(io.BytesIO(content), index_col=0, parse_dates=True).iloc[:, 0].dropna()
     published = table.index + pd.to_timedelta(8 - table.index.day_of_week, unit="D")
     return table.groupby(published).last()  # the newest value of each published week
@@ -120,10 +125,10 @@ def dollar(last_day):
 
 # ---------- US news dates ----------
 
-def inflation_dates(last_day):
+def inflation_dates():
     """Days on which US inflation (CPI) was published, from the St. Louis Fed's archive."""
     page = fetch_once("https://alfred.stlouisfed.org/series/downloaddata?seid=CPIAUCSL",
-                      f"cpi-dates-{last_day:%Y-%m-%d}.html").decode()
+                      f"cpi-dates-{time_stamp()}.html").decode()
     days = pd.Series(sorted(set(pd.to_datetime(re.findall(r'value="(20\d\d-\d\d-\d\d)"', page)))))
     # The archive also lists small corrections a few days before a release. Keep the release.
     return days[~(days.diff().shift(-1) < pd.Timedelta(days=12))].tolist()
@@ -138,19 +143,23 @@ def interest_rate_dates():
 # ---------- save and load ----------
 
 def download_other(last_day):
-    """Fetch every source and save two small tables. Returns when each source starts."""
+    """Fetch every source and save two small tables. Returns when each source starts.
+
+    last_day should be today: yesterday's open interest is published during today, and is
+    therefore dated today.
+    """
     last_day = pd.Timestamp(last_day)
     hourly = dvol("2021-03-25", last_day)
     hourly.to_csv(DVOL_FILE)
     table = pd.DataFrame({
         "funding": funding_rate("2020-01", last_day),
         "open_interest": open_interest("2020-09-01", last_day),
-        "vix": vix(last_day),
-        "dollar": dollar(last_day),
+        "vix": vix(),
+        "dollar": dollar(),
     }).loc["2017-01-01":last_day]
     table.index.name = "day"
     table.to_csv(DAILY_FILE)
-    events = [(day, "inflation") for day in inflation_dates(last_day)]
+    events = [(day, "inflation") for day in inflation_dates()]
     events += [(day, "interest_rate") for day in interest_rate_dates()]
     pd.DataFrame(events, columns=["day", "event"]).to_csv(EVENTS_FILE, index=False)
     return table.apply(lambda column: f"{column.first_valid_index():%Y-%m-%d}, {column.count()} values")
