@@ -159,3 +159,10 @@ def test_lstm_gives_the_same_answer_for_the_same_seed():
     usable = evaluate.usable_days(days)
     runs = [models.lstm(days, usable[:300], usable[300:310], SETTINGS["lstm"], seed) for seed in (1, 1, 2)]
     assert runs[0].equals(runs[1]) and not runs[0].equals(runs[2])
+
+
+@pytest.mark.parametrize("name", ["har", "trees", "lstm"])
+def test_tomorrow_gets_a_real_forecast(name):
+    """Tomorrow's own volatility is unknown, and that must not empty the forecast."""
+    _, vol, _ = evaluate.forecast_tomorrow(models.MODELS[name], fake_days(), SETTINGS[name], [0])
+    assert 0.001 < vol < 1

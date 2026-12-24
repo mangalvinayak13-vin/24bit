@@ -251,6 +251,8 @@ def forecast_tomorrow(model, days, setting, seeds):
         train_forecast = raw.drop(tomorrow)
         log_vol, _ = correct_bias(actual.loc[train_forecast.index], train_forecast, raw.loc[[tomorrow]])
         forecasts.append(log_vol.iloc[0])
+    if np.isnan(forecasts).any():
+        raise ValueError("The forecast is empty, so an input for today is missing.")
     # Seeds disagree a little, so use their average.
     cutoffs = np.quantile(days.loc[train_days, "vol"], [1 / 3, 2 / 3])
     return tomorrow, np.exp(np.mean(forecasts)), cutoffs

@@ -171,7 +171,7 @@ def har(days, train_days, forecast_days, setting, seed, extra=()):
     every_hours and coins (more examples to learn from, given in `extra`).
     """
     log_vol = np.log(days["vol"])
-    pattern = 0 * log_vol
+    pattern = pd.Series(0.0, index=days.index)
     if setting.get("weekday_adjust"):
         pattern = weekday_pattern(log_vol, train_days)
     inputs = har_table(days, setting, 0, pattern)
@@ -289,7 +289,7 @@ def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     training = table.loc[:train_days[-1]]
     inputs = scaled(table, training, setting)
     log_vol = np.log(days["vol"])
-    base = 0 * log_vol
+    base = pd.Series(0.0, index=days.index)
     if "on_har" in setting:
         if extra:
             raise ValueError("on_har and extra examples cannot be combined")
