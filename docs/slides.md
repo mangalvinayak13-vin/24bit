@@ -69,7 +69,12 @@
 - Same recipe, no tuning, on Ethereum 2023-2025: 0.244, against 0.270 (round 1 HAR) and 0.294 (LSTM)
 - The lead over HAR is outside luck. The lead over the LSTM is not certain: one crash day decides much of it
 
-**Slide 15. What I learned**
+**Slide 15. A fairer chance for the neural net**
+- Six standard cures for memorising: none helped enough
+- Learning from 30 coins first, then Bitcoin: its best score, 0.247
+- The straight line still wins with 0.227. An LSTM that corrects it adds nothing
+
+**Slide 16. What I learned**
 - A simple model with the right clues beat a neural net
 - Most ideas fail, and writing them down is part of the result
 - Test for leaks when a result looks too good

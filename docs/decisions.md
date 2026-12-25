@@ -349,3 +349,66 @@ Ethereum was never scored before, and nothing was tuned on it. 2023-2025, 1,094 
 - **Not tested:** short-term against long-term expected volatility, and the price of protection against a
   crash. Free option trades start on 21 November 2024, too late for a four-year test.
 - **The final model does not change.**
+
+## Test 3: a fairer chance for the LSTM (`configs/lstm_fairer.yaml`)
+
+Start: the best LSTM of round 2, 0.2523. Average of 5 seeds.
+
+| Idea | QLIKE | Better for | Verdict |
+|---|---|---|---|
+| Stop in time | 0.2546 (+0.9%) | 3 of 5 seeds | drop |
+| Dropout | 0.2662 (+5.5%) | 0 of 5 | drop |
+| Weight decay | 0.2581 (+2.3%) | 0 of 5 | drop |
+| HAR's averages as inputs | 0.2557 (+1.3%) | 2 of 5 | drop |
+| The weight agent's tweak | 0.2505 (-0.7%) | 4 of 5 | drop, under 1% |
+| Average of 5 nets | 0.2504 (-0.8%) | 3 of 5 | drop |
+
+- The start already trains for only 5 rounds, which is itself a strong brake on memorising. More
+  brakes on top make the net too stiff.
+- The weight agent's tweak gained 5% on the net that trains for 40 rounds, but under 1% here. It
+  repaired the damage of training too long, and this net has less of it.
+- Averaging 5 nets makes the score far steadier (spread between seeds 0.002, was 0.009) but hardly lower.
+
+## Test 4: learning from 30 coins (`configs/lstm_30_coins.yaml`)
+
+| Idea | QLIKE, from 0.2523 | Better for | Verdict |
+|---|---|---|---|
+| 30 coins, then Bitcoin alone | **0.2466 (-2.3%)** | 4 of 5 seeds | **keep, for the LSTM** |
+| 30 coins, never Bitcoin alone | 0.2645 (+4.8%) | 0 of 5 | drop |
+
+- This is the best LSTM so far. Other coins teach it how volatility behaves in general, and the last
+  rounds on Bitcoin teach it what is special about Bitcoin. Both halves are needed.
+- **Leak test:** changing every price and DVOL value of all 31 coins from 5 August 2024 on changed no
+  forecast up to that day.
+- In round 2, mixing five coins in without that second step made it much worse (0.3376).
+
+## Does any LSTM beat HAR? (`scripts/lstm_verdict.py`)
+
+| Against the final HAR, 0.2271 | QLIKE | Seeds better | Years better | 95% range of the difference |
+|---|---|---|---|---|
+| Best LSTM of round 2 | 0.2523 (+11.1%) | 0 of 5 | 1 of 4 | +0.006 to +0.048 |
+| 30 coins, then Bitcoin alone | 0.2466 (+8.6%) | 0 of 5 | 1 of 4 | -0.007 to +0.058 |
+| LSTM that corrects HAR | 0.2282 (+0.5%) | 1 of 5 | 2 of 4 | -0.007 to +0.011 |
+| Average of HAR and the 30-coin LSTM | 0.2291 (+0.9%) | 1 of 5 | 3 of 4 | -0.010 to +0.019 |
+
+**No. The final model stays HAR.** No LSTM passed, so none was tried on Ethereum.
+
+## Test 5: better ranges (`scripts/better_ranges.py`)
+
+| Errors used | Held (goal 80%) | 2022 | 2023 | 2024 | 2025 | Score | Verdict |
+|---|---|---|---|---|---|---|---|
+| Up to last month (round 2) | 79.0% | 70% | 79% | 84% | 79% | 1.043 | |
+| Up to yesterday | 79.4% | 71% | 80% | 83% | 79% | 1.039 | drop |
+| **Up to yesterday, recent ones count more** | 79.6% | 75% | 80% | 82% | 80% | **1.036** | **keep** |
+| Wider after misses | 80.0% | 76% | 83% | 80% | 80% | 1.043 | passes, but a worse score |
+
+- 2022 is July to December only, because 180 earlier days are needed first.
+- **Checked on Ethereum afterwards** (not in the rules): no gain there. The old method already held 78-81%
+  every year, and the kept one scores 0.7% worse. Its use is in wild times such as 2022, so the
+  gain is real but small.
+- The live log keeps the old ranges, because the live model is frozen. `ranges_and_chances(...,
+  method="recent")` gives the new ones.
+
+## Round 3 in one line
+19 of at most 20 ideas used. Two were kept, one for the LSTM and one for the ranges. The final forecast is still
+round 2's HAR.

@@ -31,6 +31,9 @@ so part of the gain is hindsight. Choosing with earlier years only keeps about 8
 (2023-2025): 0.244, against 0.270 for round 1's HAR and 0.294 for its LSTM. The lead over HAR is
 outside luck. The lead over the LSTM could be luck.
 
+**A fairer chance for the LSTM.** Learning from 30 other coins first gave its best score so far, 0.247. HAR,
+with 0.227, still wins.
+
 New forecasts are saved before each day begins, in `docs/live_log.csv`. That is the clean test.
 
 ## Setup
@@ -92,6 +95,12 @@ agent cut the LSTM's error from 0.275 to 0.261, also in a year it had not seen, 
 | `python scripts/backtest.py configs/ethereum.yaml` | The round 2 recipe on Ethereum | 2 min |
 | `python scripts/ethereum_check.py` | Is the lead outside luck? Is there a leak? | seconds |
 | `python scripts/try_ideas.py configs/har_shrink.yaml` | Smaller weights. Then `har_round_3` for the other ideas | under 1 min each |
+| `python scripts/try_ideas.py configs/lstm_fairer.yaml` | Six ways to stop the LSTM memorising | 3 min |
+| `python scripts/backtest.py configs/lstm_corrects_har.yaml` | An LSTM that corrects HAR | under 1 min |
+| `python scripts/download_coins.py --many` | Prices of 30 coins. They were picked by `choose_coins.py` | about 1 hour |
+| `python scripts/try_ideas.py configs/lstm_30_coins.yaml` | Learn from 30 coins first, then Bitcoin | 3 min |
+| `python scripts/lstm_verdict.py` | Does any LSTM beat HAR? No | seconds |
+| `python scripts/better_ranges.py` | Ranges that hold in wild years too | seconds |
 
 ## Notes
 

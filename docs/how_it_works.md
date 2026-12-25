@@ -96,6 +96,13 @@ The model can only learn from past examples, and there is one a day. We also let
 windows that begin at noon. Every example still covers 24 hours, and the forecast is still for a
 full UTC day. This gives twice the examples, but they overlap, so not twice the information.
 
+## Why the straight line beats the neural net
+
+The net has about 6,300 numbers to learn and only 250 to 1,700 days to learn from (DVOL starts in
+2021), so it memorises. HAR has 17. Volatility also comes in calm and wild spells, which HAR's three averages describe
+well. Learning from 30 other coins first (pretraining), then from Bitcoin (fine-tuning), gave the net its
+best score, 0.247 against HAR's 0.227.
+
 ## How we avoid fooling ourselves
 
 - **The keep rule.** An idea stays only if it lowers the error by 1% and helps in 3 of 4 years.
