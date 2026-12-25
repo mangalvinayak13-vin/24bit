@@ -212,3 +212,39 @@ An idea that is kept stays in while the next is tried.
 Short-term against long-term expected volatility, and the price of protection against a crash, need
 old option prices. Deribit gives its trades away free, but only from 21 November 2024. One year is
 too short for our rule, so these two ideas are not tested.
+
+## Test 3: a fairer chance for the LSTM (written before it was run)
+The LSTM memorises, so these ideas make memorising harder. They start from the best LSTM of round 2
+(32 cells, all inputs, 5 rounds, 0.2523). Keep rule: 1% lower, and better for at least 4 of 5 seeds.
+1. **Stop in time.** Hide the last 180 training days, count how many rounds (at most 40) forecast
+   them best, then train again on all days for that many rounds.
+2. **Dropout.** During training, switch off a random fifth of the inputs and cells.
+3. **Weight decay** (0.01): the net's version of smaller weights.
+4. **Give it HAR's averages** of 7 and 30 days, so it need not discover them.
+5. **The weight agent's tweak**, exactly as it was found in round 2.
+6. **Average of 5 nets** that differ only in their random start.
+7. **Correct HAR:** the resulting LSTM starts from the final HAR and learns only its errors.
+
+## Test 4: learning from 30 coins
+8. Train on 30 coins together with Bitcoin, then a second time on Bitcoin alone (fine-tuning).
+9. The same without the second time.
+10. The average of the best LSTM of tests 3 and 4 and the final HAR.
+- **Which coins:** pairs with USDT that traded in January 2020, ranked by money traded in December 2021.
+  The top 30 are used, without Bitcoin, dollar-like coins and leveraged tokens. Coins that later
+  failed stay in, because nobody knew that in 2021.
+
+**The LSTM wins only if** ideas 1-10 give a score at least 1% below the final HAR (0.2271), better for
+at least 4 of 5 seeds and in at least 3 of 4 years. It must then also beat the same HAR on Ethereum.
+
+## Test 5: better ranges
+The 80% range held on only 70% of the days in 2022. Three ideas compete, each compared with today's method:
+11. **Update daily:** use errors up to yesterday, not up to the end of last month.
+12. **Recent errors count more:** as 11, and an error 60 days old counts half.
+13. **Widen after misses:** as 11, and each miss makes the next range a little wider, each hit a little
+    narrower (adaptive conformal inference, step 0.02).
+- **Score:** the range's width, plus a fine of 10 times the distance by which it was missed (the
+  interval score, in logs). Lower is better.
+- **Keep** an idea if the worst year gets at least a third closer to 80% and the score does not get
+  more than 1% worse. If several pass, the lowest score wins.
+
+This brings round 3 to 19 ideas, of at most 20.
