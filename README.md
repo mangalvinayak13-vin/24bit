@@ -8,21 +8,26 @@
 
 ## Result
 
-Tested once on 2026 data that was locked away until every choice was made. Lower is better.
+QLIKE error on 2022-2025, 1,459 days. Lower is better.
 
 | Method | QLIKE |
 |---|---|
-| Last value (tomorrow = today) | 0.351 |
-| GARCH(1,1) | 0.349 |
-| EWMA | 0.295 |
-| HAR, volatility only | 0.253 |
-| HAR + 4 features | 0.206 |
-| **LSTM + 2 features** | **0.180** |
+| Last value (tomorrow = today) | 0.427 |
+| Options market (DVOL) + weekend | 0.325 |
+| Round 1: HAR + 4 features | 0.290 |
+| Round 1: LSTM + 2 features | 0.278 |
+| **Round 2: HAR + 6 inputs** | **0.227** |
 
-The LSTM came first, but the 95% range for its lead over HAR includes zero, so it is probably
-better, not proven better.
+The winner is a straight-line fit with better information, not a bigger model. The 95% range for
+its lead excludes zero against every method above. These years were also used to choose the model,
+so part of the gain is hindsight. Choosing with earlier years only keeps about 80% of it.
 
-![Scores on 2026](docs/charts/4_scores_2026.png)
+![Scores on 2022-2025](docs/charts/7_scores_round_2.png)
+
+**On 2026** the scores are 0.174 (round 2), 0.180 (round 1 LSTM), 0.206 (round 1 HAR) and 0.351
+(last value). 2026 was a clean, locked test for round 1 only. Round 2 had already seen it.
+
+New forecasts are saved before each day begins, in `docs/live_log.csv`. That is the clean test.
 
 ## Setup
 
@@ -39,7 +44,7 @@ Run them in this order. Times are from a 10-core laptop without using a GPU.
 | Command | Result | Time |
 |---|---|---|
 | `python scripts/download.py` | Candles in `data/`, plus gaps and dropped days | 4 min |
-| `pytest` | Checks the functions in `src/` | seconds |
+| `python -m pytest` | Checks the functions in `src/` | seconds |
 | `python scripts/backtest.py configs/baselines.yaml` | Best settings for the four simple methods | seconds |
 | `python scripts/backtest.py configs/lstm.yaml` | Best settings for the LSTM | 12 min |
 | `python scripts/leak_check.py` | Shows the LSTM's early lead was weekends, not a leak | 5-10 min |
@@ -50,6 +55,29 @@ Run them in this order. Times are from a 10-core laptop without using a GPU.
 | `python scripts/predict.py` | Tomorrow's forecast. Run `download.py` first | seconds |
 
 `backtest.py` needs all changes to be committed, because it saves the commit with each run.
+
+### Round 2
+
+| Command | Result | Time |
+|---|---|---|
+| `python scripts/download_other.py` | DVOL, open interest and other outside data | minutes |
+| `python scripts/backtest.py configs/har_settings.yaml` | Best HAR settings | 1 min |
+| `python scripts/try_ideas.py configs/har_ideas.yaml` | Keep or drop each idea. Then `har_fading`, `har_information`, `har_more_data` | 1-2 min each |
+| `python scripts/placebo.py` | How often random numbers pass the rule | minutes |
+| `python scripts/backtest.py configs/trees.yaml` | Boosted trees | minutes |
+| `python scripts/try_ideas.py configs/lstm_ideas.yaml` | The same for the LSTM. Then `lstm_information`, `lstm_more_data`, `lstm_2017`, `lstm_loss` | 5-60 min each |
+| `python scripts/backtest.py configs/lstm_settings_fixed.yaml` | LSTM tuning | 30-60 min |
+| `python scripts/try_ideas.py configs/har_interval.yaml` | Step sizes from 1 second to 30 minutes. Needs `download_seconds.py` (8 GB) and `measure_seconds.py` first | hours |
+| `python scripts/backtest.py configs/frozen_12h.yaml` | The final model | seconds |
+| `python scripts/final_checks.py rivals` | Final checks. Also `remove`, `earlier`, `averages`, `luck` | 1-3 min each |
+| `python scripts/chances.py` | Are the ranges and WILD chances honest? | seconds |
+| `python scripts/live.py` | Saves tomorrow's forecast. Only between 05:10 and 05:30 in India (23:40-00:00 UTC), after `download_other.py` | seconds |
+| `python scripts/live.py --score` | Scores the saved forecasts | seconds |
+
+`har_2017`, `lstm_2017` and `lstm_more_data` need `download_coins.py` first.
+
+Two side studies have their own branches: `round2-4b-shorter-intervals` (training examples every
+12, 6, 3 and 1 hours) and `round2-9-weight-agent` (an agent that tweaks the LSTM's weights).
 
 ## Notes
 

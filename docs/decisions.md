@@ -169,7 +169,52 @@ time changes. "Same steps" is the once-a-day LSTM with the same amount of traini
   Drop. (Measured before the open interest fix.)
 - **The LSTM:** see below.
 
-LSTM_SECTION
+### The LSTM
+
+**New inputs, one at a time** (start 0.2780). All dropped, and most made it clearly worse:
+
+| Input | Change | | Input | Change |
+|---|---|---|---|---|
+| Saturday/Sunday | +3.3% | | aggressive buying | +9.2% |
+| holidays | +4.8% | | DVOL | +15.0% |
+| up/down moves | +2.7% | | funding rate | -0.9% |
+| jumps | +4.1% | | open interest | +13.5% |
+| last hours | +10.9% | | inflation/rate dates | +9.8% |
+| HARQ | +6.8% | | VIX | +7.1% |
+| trades | +4.1% | | US dollar | +6.1% |
+
+With 40 rounds of training, each extra input gives the net more to memorise.
+
+**Other changes:**
+
+| Idea | QLIKE | Decision |
+|---|---|---|
+| only the last 3 years | 0.2780 -> 0.2751 | keep |
+| five other coins | 0.2751 -> 0.3376 | drop |
+| history from 2017 | 0.2751 -> 0.2717 | passed the rule, but see below |
+| trained on QLIKE | 0.2751 -> 0.2932 | drop |
+| trained on QLIKE for half as long | 0.2751 -> 0.2764 | drop |
+
+- The 2017 history is not a real gain. The net still learns from 3 years. The old days only
+  change the average used to scale the inputs, and almost all of the gain comes from one
+  quarter, with the crash of August 2023.
+
+**Tuning (30 settings):** best alone 0.2523, with all the inputs and only 5 rounds of training.
+More than 40 rounds always hurt (80 rounds: 0.3651). A small net that starts from HAR's forecast
+and learns only its mistakes reached 0.2276, against 0.2290 for the HAR it started from. That is
+under 1%, and no better than the final HAR (0.2271). Drop.
+
+The first tuning run had loaded its data before the open interest fix, so the 18 settings that
+use it were run again. The numbers above are from the second run.
+
+**Averages of the final HAR and another model** (0.2271 alone):
+
+| Averaged with | QLIKE | Decision |
+|---|---|---|
+| LSTM, last 3 years | 0.2394 | drop |
+| LSTM, history from 2017 | 0.2384 | drop |
+| LSTM that corrects HAR | 0.2255 (-0.7%) | drop, under 1% |
+| boosted trees | 0.2276 | drop |
 
 ## Step 5: the interval study
 
@@ -206,7 +251,10 @@ the 1% limit. 8 GB of data confirmed that the plain 5-minute choice was fine.
 
 - **Choosing with earlier years only:** on 2023-2025 this gives 0.2485. With hindsight it is 0.2346,
   and round 1's HAR gets 0.3029. So about 80% of the gain is real and 20% was hindsight.
-- **Correction for the number of ideas:** LUCK_LINE
+- **Correction for the number of ideas:** 170 forecasts were tried in round 2. If none of
+  them were truly better, the best would still gain this much by luck 1.8% of the time against
+  round 1's HAR, and 4.8% of the time against its LSTM. So the lead over the LSTM only just
+  passes the usual 5% limit.
 - **The last steps are the least certain.** Taken alone, the 95% ranges for HARQ, aggressive buying,
   open interest and the 12-hour examples all include zero. Weekends, last hours and DVOL do not.
 - **Ranges and chances:** the 80% range held on 79.0% of unseen days (70% in 2022, a wild year, and
@@ -217,3 +265,26 @@ the 1% limit. 8 GB of data confirmed that the plain 5-minute choice was fine.
   could use old data without a warning. Both are fixed and tested.
 - **What cannot be forecast:** about 1% of the days, such as 17 August 2023 and 10 October 2025,
   make up about a third of the total error. They were sudden shocks.
+- **Leak test on the final model:** we changed every price, DVOL and open interest value from a day
+  onwards. Forecasts up to and including that day did not change at all.
+
+## The final model
+
+HAR on the last 3 years, with an example every 12 hours and six inputs: Saturday/Sunday, last
+hours, HARQ, aggressive buying, DVOL and open interest. **QLIKE 0.2271 on 2022-2025.**
+
+**2026, marked "seen before".** Run once, after the model was frozen. Round 1 was tested on 2026 and
+the Saturday/Sunday idea came from looking at it, so this is not a clean test.
+
+| 2026, 357 days | QLIKE | Ours minus it | 95% range |
+|---|---|---|---|
+| **Round 2 HAR** | **0.174** | | |
+| Round 1 LSTM | 0.180 | -0.006 | -0.025 to +0.015 |
+| Round 1 HAR + 4 features | 0.206 | -0.032 | -0.067 to +0.011 |
+| Last value | 0.351 | -0.177 | -0.224 to -0.116 |
+
+It came first again, but the lead over round 1's LSTM is small here and could be luck.
+
+**Live log.** The first forecast was planned for 25 December 2026. The laptop ran out of battery at
+01:52 and slept through the 20 minutes in which it must be saved, so that day has no forecast. It
+was not filled in afterwards, because that would not be a forecast.
