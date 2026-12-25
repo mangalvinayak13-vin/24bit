@@ -123,6 +123,13 @@ best score, 0.247 against HAR's 0.227.
 We look at how wrong past forecasts were and add those errors to tomorrow's forecast. This gives
 many possible outcomes. The middle 80% is the range. The share above the WILD line is the chance.
 
+## The options challenger
+
+Option prices show what traders expect. Three clues are read just before the day begins: is the market more
+nervous about the next days than about the next month, about the next weeks than the next months, and how
+much dearer is insurance against a fall than against a rise? A small straight line turns them into a
+correction of HAR's forecast. It runs next to the main model, and the live log will decide between them.
+
 ## The live log
 
 `live.py` runs in the last 20 minutes of the UTC day and adds a line to `docs/live_log.csv`. It

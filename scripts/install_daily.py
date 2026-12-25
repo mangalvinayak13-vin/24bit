@@ -4,7 +4,7 @@ Run:  python scripts/install_daily.py            starts it
       python scripts/install_daily.py --remove   stops it
 
 The Mac must be on or asleep, plugged in, online and logged in. To wake it by itself, run once:
-      sudo pmset repeat wakeorpoweron MTWRFSU 05:08:00
+      sudo pmset repeat wakeorpoweron MTWRFSU 05:11:00
 """
 
 import argparse

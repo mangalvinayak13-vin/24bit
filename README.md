@@ -103,6 +103,15 @@ agent cut the LSTM's error from 0.275 to 0.261, also in a year it had not seen, 
 | `python scripts/try_ideas.py configs/har_jumps.yaml` | Three ways to describe jumps. Then `lstm_jumps` | 1 min, 4 min |
 | `python scripts/better_ranges.py` | Ranges that hold in wild years too | seconds |
 
+### Round 4
+
+| Command | Result | Time |
+|---|---|---|
+| `python scripts/install_daily.py` | Saves a forecast every day at 05:12 in India (macOS). `--remove` stops it | seconds |
+| `python scripts/download_options.py` | Clues from option prices | 3 min, then seconds |
+| `python scripts/backtest.py configs/options_first_look.yaml` | A first look at the options challenger: a tie | seconds |
+| `python scripts/live.py --score` | The live scores, per version | seconds |
+
 ## Notes
 
 - `docs/how_it_works.md` explains each part in plain English

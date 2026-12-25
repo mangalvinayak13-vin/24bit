@@ -74,7 +74,12 @@
 - Learning from 30 coins first, then Bitcoin: its best score, 0.247
 - The straight line still wins with 0.227. An LSTM that corrects it adds nothing
 
-**Slide 16. What I learned**
+**Slide 16. What happens next**
+- Every morning at 05:12 the laptop saves tomorrow's forecast by itself
+- A challenger that also reads option prices runs next to it. In a first look it was a tie
+- The rule for the winner was written before the first live day. The verdict comes after 180 days
+
+**Slide 17. What I learned**
 - A simple model with the right clues beat a neural net
 - Most ideas fail, and writing them down is part of the result
 - Test for leaks when a result looks too good

@@ -435,3 +435,26 @@ The idea comes from option models with Merton jumps. Three more ideas, so round 
   so a model without jumps gets the prices of far-away options wrong. We forecast the size of a whole
   day's movement, and today's jumps say little about when tomorrow's will come.
 - HAR did not pass, so nothing was tried on Ethereum. **The final model does not change.**
+
+---
+
+# Round 4
+
+## A forecast every day by itself
+`scripts/install_daily.py` makes the Mac run `scripts/daily.py` at 05:12 in India. It saves three forecasts:
+`main`, `once_a_day` and `options`. It runs in its own checkout of the project, on the branch `live`, and
+commits only the log. So the date of each forecast can be checked in the git history.
+
+## The options challenger (`src/btcvol/options.py`)
+The rules were written before any options data was looked at. The history is free from 21 November 2024.
+
+| First look, June to December 2025, 214 days | QLIKE | RMSE |
+|---|---|---|
+| Final HAR | 0.2102 | 0.2586 |
+| With option prices | 0.2115 | 0.2565 |
+
+- A tie: the difference is +0.001, 95% range -0.005 to +0.010, better on 53% of the days and in 3 of 7 months.
+- This look decides nothing, as written in the rules. The challenger was not redesigned after it.
+- Seven months cannot settle a difference this small. The verdict comes after 180 live days.
+- **Leak test:** changing every price, DVOL, open interest and option clue from 10 September 2025 on changed no
+  forecast up to that day.
