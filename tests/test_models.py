@@ -7,7 +7,7 @@ from btcvol import evaluate, features, models, sources
 FEATURES = ["weekend", "daily_return", "negative_return", "volume"]
 ALL_FEATURES = FEATURES + ["sat_sun", "holiday", "news", "trades", "buy_share", "up_down", "jump",
                            "last_hours", "fading", "harq", "long_memory", "dvol", "funding",
-                           "open_interest", "vix", "dollar", "placebo", "dvol_change", "eth_dvol"]
+                           "open_interest", "vix", "dollar", "placebo", "dvol_change", "eth_dvol", "averages"]
 SETTINGS = {
     "last_value": {},
     "ewma": {"decay": 0.8},
@@ -196,3 +196,19 @@ def test_tomorrow_gets_a_real_forecast(name):
     """Tomorrow's own volatility is unknown, and that must not empty the forecast."""
     _, vol, _, _ = evaluate.forecast_tomorrow(models.MODELS[name], fake_days(), SETTINGS[name], [0])
     assert 0.001 < vol < 1
+
+
+@pytest.mark.parametrize("extra", [{"stop_in_time": True}, {"dropout": 0.2, "weight_decay": 1.0}, {"nets": 2},
+                                   {"remember": [0.5, -0.4]}])
+def test_newer_lstm_options_do_not_look_ahead(extra):
+    days = fake_days()
+    spoiled = days.copy()
+    spoiled.iloc[380:] *= 5
+    usable = evaluate.usable_days(days)
+    train_days, forecast_days = usable[usable < days.index[350]], usable[usable >= days.index[350]]
+    setting = {**SETTINGS["lstm"], **extra}
+    before = models.lstm(days, train_days, forecast_days, setting, 0)
+    after = models.lstm(spoiled, train_days, forecast_days, setting, 0)
+    np.testing.assert_allclose(before.loc[:days.index[380]], after.loc[:days.index[380]])
+    plain = models.lstm(days, train_days, forecast_days, SETTINGS["lstm"], 0)
+    assert not np.allclose(plain, before)  # the option does something

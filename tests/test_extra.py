@@ -92,3 +92,32 @@ def test_ethereum_gets_its_own_outside_information(tmp_path, monkeypatch):
     assert bitcoin["dvol"].tolist() == [11, 12, 13] and bitcoin["eth_dvol"].tolist() == [21, 22, 23]
     assert ether["dvol"].tolist() == [21, 22, 23]
     assert (bitcoin["open_interest"] == 1).all() and (ether["open_interest"] == 2).all()
+
+
+@pytest.mark.parametrize("extra_setting", [
+    {"coins": "many", "pretrain": 1, "stop_in_time": True},
+    {"on_har": {"window": None, "average": "vol", "every_hours": 12, "features": FEATURES}}])
+def test_learning_first_from_others_does_not_look_ahead(extra_setting):
+    """Spoil Bitcoin and the extra tables from 10 November. That day's forecast must not move."""
+    setting = {"hidden": 4, "lr": 0.01, "epochs": 2, "features": FEATURES, **extra_setting}
+    candles, results = fake_candles(330), []
+    for c in (candles, spoil(candles, "2024-11-10 00:00")):
+        extra = [("coin", 0, daily_table(c))] if "coins" in setting else [("hour", 12, daily_table(c, 12))]
+        results.append(evaluate.walk_forward(models.lstm, daily_table(c), setting, 0,
+                                             "2024-11", "2024-11", extra)["log_vol"])
+    np.testing.assert_allclose(results[0].loc[:"2024-11-10"], results[1].loc[:"2024-11-10"])
+    assert not np.allclose(results[0].loc["2024-11-11":], results[1].loc["2024-11-11":])
+
+
+def test_stopping_in_time_hides_the_last_days_from_other_coins_too(monkeypatch):
+    """The trial net must learn nothing from the hidden days, not even through another coin."""
+    seen = []
+    real = models.train_net
+    monkeypatch.setattr(models, "train_net", lambda net, x, *rest, **more: (seen.append(len(x)), real(net, x, *rest, **more)))
+    days = daily_table(fake_candles(330))
+    usable = evaluate.usable_days(days)
+    setting = {"hidden": 4, "lr": 0.01, "epochs": 1, "pretrain": 1, "stop_in_time": True}
+    models.lstm(days, usable[:290], usable[290:295], setting, 0, [(0, days.loc[:usable[289]])])
+    trial_all, trial_bitcoin, final_all, final_bitcoin = seen
+    assert final_bitcoin - trial_bitcoin == models.HIDDEN_DAYS
+    assert final_all - trial_all == 2 * models.HIDDEN_DAYS

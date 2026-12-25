@@ -95,11 +95,12 @@ def extra_examples(extra, setting, days, month_start):
     extra is a list of (kind, start_hour, table). Returns the ones this setting asks for, cut so
     that no example runs into the month being forecast.
     """
-    if ("every_hours" in setting or setting.get("coins")) and not extra:
+    every = setting.get("every_hours") or setting.get("on_har", {}).get("every_hours")
+    if (every or setting.get("coins")) and not extra:
         raise ValueError("This setting needs extra examples, but none were given.")
     chosen = []
     for kind, start_hour, table in extra:
-        if kind == "hour" and start_hour % setting.get("every_hours", 24) != 0:
+        if kind == "hour" and start_hour % (every or 24) != 0:
             continue
         if kind == "coin" and not setting.get("coins"):
             continue

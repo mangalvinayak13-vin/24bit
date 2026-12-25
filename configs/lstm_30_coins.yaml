@@ -1,0 +1,9 @@
+# Round 3, test 4: learn from 30 other coins. Both ideas are compared with where test 3 ended.
+name: lstm_30_coins
+model: lstm
+seeds: [0, 1, 2, 3, 4]
+start_after: lstm_fairer
+study: true
+ideas:
+  - {name: "30 coins, then Bitcoin alone", set: {coins: many, pretrain: 2}}
+  - {name: "30 coins, never Bitcoin alone", set: {coins: many, pretrain: 2, epochs: 0, stop_in_time: false}}

@@ -47,11 +47,16 @@ def load_extra(job):
 
 def load_all_extra(settings, first_day=data.FIRST_DAY, include_locked=False, coin=data.COIN):
     """The extra tables needed by a list of settings."""
+    settings = list(settings) + [setting["on_har"] for setting in settings if "on_har" in setting]
     every = [setting["every_hours"] for setting in settings if "every_hours" in setting]
     jobs = [("hour", hour, first_day, include_locked, coin)
             for hour in range(1, 24) if any(hour % e == 0 for e in every)]
-    if any(setting.get("coins") for setting in settings):
-        jobs += [("coin", other, first_day, include_locked, coin) for other in data.OTHER_COINS]
+    kinds = {setting["coins"] for setting in settings if setting.get("coins")}
+    if len(kinds) > 1:
+        raise ValueError("Use the five coins or the thirty, not both in one run.")
+    if kinds:
+        others = data.many_coins() if kinds == {"many"} else data.OTHER_COINS
+        jobs += [("coin", other, first_day, include_locked, coin) for other in others]
     if not jobs:
         return []
     with ProcessPoolExecutor(6) as pool:

@@ -1,0 +1,12 @@
+# Round 3, test 3: make it harder for the LSTM to memorise. Starts from the best LSTM of round 2.
+name: lstm_fairer
+model: lstm
+seeds: [0, 1, 2, 3, 4]
+start: {hidden: 32, lr: 0.003, epochs: 5, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+ideas:
+  - {name: stop in time, set: {stop_in_time: true, epochs: 40}}
+  - {name: dropout, set: {dropout: 0.2}}
+  - {name: weight decay, set: {weight_decay: 1.0}}
+  - {name: HAR's averages, add: [averages]}
+  - {name: the weight agent's tweak, set: {remember: [0.5, -0.4]}}
+  - {name: average of 5 nets, set: {nets: 5}}

@@ -251,20 +251,26 @@ def trees(days, train_days, forecast_days, setting, seed, extra=()):
 
 # ---------- LSTM ----------
 
+HIDDEN_DAYS = 180  # training days hidden to find out when to stop training
 LOOKBACK = 30  # days the LSTM reads, the same reach as HAR
 
 
 class SmallLSTM(torch.nn.Module):
     """Reads the days one by one, keeps a small memory, then outputs one number."""
 
-    def __init__(self, n_inputs, hidden):
+    def __init__(self, n_inputs, hidden, dropout=0):
         super().__init__()
         self.lstm = torch.nn.LSTM(n_inputs, hidden, batch_first=True)
         self.output = torch.nn.Linear(hidden, 1)
+        self.dropout = dropout
+
+    def forget(self, x):
+        """Switch off a random part while training, so the net cannot lean on any single number."""
+        return torch.nn.functional.dropout(x, self.dropout) if self.dropout and self.training else x
 
     def forward(self, x):
-        memory, _ = self.lstm(x)
-        return self.output(memory[:, -1]).squeeze(1)  # use the memory after the last day
+        memory, _ = self.lstm(self.forget(x))
+        return self.output(self.forget(memory[:, -1])).squeeze(1)  # use the memory after the last day
 
 
 def lstm_table(days, setting, start_hour=0):
@@ -290,13 +296,68 @@ def make_windows(inputs, wanted_days):
     return torch.from_numpy(np.stack([values[p - LOOKBACK:p] for p in positions]))
 
 
+GATES = ["let_in", "keep", "new", "let_out"]  # the order in which torch stores the four gates
+
+
+def more_willing_to_remember(net, amount):
+    """Change the bias of the gate that decides what the net keeps. Below zero it forgets faster."""
+    size, row = net.lstm.hidden_size, GATES.index("keep")
+    with torch.no_grad():
+        net.lstm.bias_ih_l0[row * size:(row + 1) * size] += amount
+
+
+def train_net(net, x, y, spread, setting, rounds, lr, batch=64, after_round=None):
+    """Show the net all examples, `rounds` times, and adjust its weights after every batch."""
+    optimiser = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=setting.get("weight_decay", 0))
+    for number in range(1, rounds + 1):
+        net.train()
+        for some in torch.randperm(len(x)).split(batch):
+            error = y[some] - net(x[some])
+            if setting.get("loss") == "qlike":
+                gap = 2 * spread * error  # log of actual variance / forecast variance
+                loss = torch.mean(torch.exp(gap) - gap - 1)
+            else:
+                loss = torch.mean(error ** 2)
+            optimiser.zero_grad()
+            loss.backward()
+            optimiser.step()
+        net.eval()
+        if after_round:
+            after_round(number)
+
+
+def best_rounds(net, x, y, spread, setting, hidden_days):
+    """How many rounds of training forecast the last few training days best?
+
+    Those days are hidden from this trial net. The real net is then trained on all days.
+    """
+    errors = {}
+
+    def check(number):
+        with torch.no_grad():
+            errors[number] = float(torch.mean((y[-hidden_days:] - net(x[-hidden_days:])) ** 2))
+
+    # Day t's answer is known before day t + 1 begins, so no gap is needed between the two parts.
+    train_net(net, x[:-hidden_days], y[:-hidden_days], spread, setting, setting["epochs"], setting["lr"],
+              after_round=check)
+    return min(errors, key=errors.get)
+
+
 def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     """Train a small LSTM and return its forecasts.
 
-    Settings: hidden, lr, epochs. Optional: features, window, loss ("squared" or "qlike"),
-    every_hours and coins (more examples to learn from, given in `extra`), and on_har: a HAR
-    setting whose forecast the LSTM starts from, so that it only learns HAR's errors.
+    Settings: hidden, lr, epochs. Optional:
+    features, window, loss ("squared" or "qlike"), dropout, weight_decay
+    every_hours and coins   more examples to learn from, given in `extra`
+    on_har                  a HAR setting. The LSTM starts from its forecast and learns only its errors
+    stop_in_time            choose the number of rounds on hidden days. epochs is then the most allowed
+    remember                [change before training, change after it] of the net's willingness to remember
+    nets                    average this many nets with different random starts
+    pretrain                rounds on all examples together, before the usual rounds on Bitcoin alone
     """
+    if setting.get("nets", 1) > 1:
+        return sum(lstm(days, train_days, forecast_days, {**setting, "nets": 1}, 100 * (seed + 1) + number, extra)
+                   for number in range(setting["nets"])) / setting["nets"]
     torch.manual_seed(seed)   # same seed, same result
     torch.set_num_threads(1)  # many tests run side by side, so each uses one core
 
@@ -312,35 +373,47 @@ def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     log_vol = np.log(days["vol"])
     base = pd.Series(0.0, index=days.index)
     if "on_har" in setting:
-        if extra:
-            raise ValueError("on_har and extra examples cannot be combined")
-        base = har(days, train_days, forecast_days, setting["on_har"], seed)
+        base = har(days, train_days, forecast_days, setting["on_har"], seed, extra)
+        extra = ()  # HAR has used them. The LSTM learns HAR's errors on the usual days only
         train_days = train_days.intersection(base.index)
         log_vol = log_vol - base  # what is left to learn
     centre, spread = log_vol.loc[train_days].mean(), log_vol.loc[train_days].std()
-    x = [make_windows(inputs, train_days)]
-    y = [log_vol.loc[train_days]]
+
+    def answers(values):
+        return torch.tensor(((values - centre) / spread).to_numpy(dtype=np.float32))
+
+    x, y = make_windows(inputs, train_days), answers(log_vol.loc[train_days])
+    all_x, all_y, all_dates = [x], [y], [train_days]
     for start_hour, other in extra:
         more = scaled(lstm_table(other, setting, start_hour), training, setting, start_hour)
         rows = usable_rows(other, more, max(train_days[0], other.index[0] + pd.Timedelta(days=LOOKBACK)))
-        x.append(make_windows(more, rows))
-        y.append(np.log(other["vol"]).loc[rows])
-    x = torch.cat(x)
-    y = torch.tensor(((pd.concat(y) - centre) / spread).to_numpy(dtype=np.float32))
+        if len(rows):
+            all_x.append(make_windows(more, rows))
+            all_y.append(answers(np.log(other["vol"]).loc[rows]))
+            all_dates.append(rows)
+    all_x, all_y = torch.cat(all_x), torch.cat(all_y)
+    all_dates = np.concatenate(all_dates)
 
-    net = SmallLSTM(x.shape[2], setting["hidden"])
-    optimiser = torch.optim.Adam(net.parameters(), lr=setting["lr"])
-    for _ in range(setting["epochs"]):
-        for batch in torch.randperm(len(x)).split(64):
-            error = y[batch] - net(x[batch])
-            if setting.get("loss") == "qlike":
-                gap = 2 * spread * error  # log of actual variance / forecast variance
-                loss = torch.mean(torch.exp(gap) - gap - 1)
-            else:
-                loss = torch.mean(error ** 2)
-            optimiser.zero_grad()
-            loss.backward()
-            optimiser.step()
+    def make_net(before=None):
+        """A new net. If it learns from other coins first, only from days before a date."""
+        net = SmallLSTM(x.shape[2], setting["hidden"], setting.get("dropout", 0))
+        more_willing_to_remember(net, setting.get("remember", [0, 0])[0])
+        if setting.get("pretrain"):
+            seen = torch.from_numpy(all_dates < (before or np.datetime64("2100")))
+            train_net(net, all_x[seen], all_y[seen], spread, setting, setting["pretrain"], setting["lr"], batch=256)
+        return net
+
+    if not setting.get("pretrain"):
+        x, y = all_x, all_y  # one round of training for everything together
+    rounds = setting["epochs"]
+    if setting.get("stop_in_time"):
+        if extra and not setting.get("pretrain"):
+            raise ValueError("stop_in_time needs Bitcoin days only, so use it with pretrain")
+        trial = make_net(before=train_days[-HIDDEN_DAYS].to_datetime64())
+        rounds = best_rounds(trial, x, y, spread, setting, HIDDEN_DAYS)
+    net = make_net()
+    train_net(net, x, y, spread, setting, rounds, setting["lr"])
+    more_willing_to_remember(net, setting.get("remember", [0, 0])[1])
 
     all_days = train_days.append(forecast_days)
     with torch.no_grad():

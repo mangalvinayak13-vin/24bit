@@ -71,6 +71,9 @@ def feature_columns(days, names, start_hour=0):
         # HARQ: a few huge returns make the day's volatility an unreliable measurement.
         # The second column lets the fit lean less on today when it was measured badly.
         "harq": lambda: harq_columns(days, log_var),
+        # What HAR is given and the LSTM otherwise has to work out for itself.
+        "averages": lambda: {"week_average": np.log(days["vol"].rolling(7, min_periods=5).mean()),
+                             "month_average": np.log(days["vol"].rolling(30, min_periods=24).mean())},
         "long_memory": lambda: {"quarter": np.log(days["vol"].rolling(90, min_periods=60).mean())},
 
         # ----- from outside -----

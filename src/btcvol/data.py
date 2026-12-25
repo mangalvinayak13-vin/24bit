@@ -54,6 +54,11 @@ def fetch(url, tries=4):
         time.sleep(2 ** attempt)  # wait 1, 2, 4 seconds before trying again
 
 
+def many_coins():
+    """The 30 coins picked by scripts/choose_coins.py."""
+    return (PROJECT_DIR / "configs" / "coins.txt").read_text().split()
+
+
 def clean_file(coin=COIN):
     return DATA_DIR / f"candles_{coin}.csv.gz"
 
