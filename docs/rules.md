@@ -252,3 +252,23 @@ The 80% range held on only 70% of the days in 2022. Three ideas compete, each co
   more than 1% worse. If several pass, the lowest score wins.
 
 This brings round 3 to 19 ideas, of at most 20.
+
+## Test 6: jumps, done properly (written before it was run)
+Added after round 3 had used 19 of its 20 ideas, so the limit is raised by two, for these three ideas only.
+The idea comes from option models with Merton jumps, which describe jumps by three numbers: how often,
+the average size, and the spread of the sizes. Round 2 tried one number, today's share of variance made by
+jumps. It gave -0.7%, and helped in 2 of 4 years: dropped.
+
+- **What counts as a jump:** a 5-minute return more than 5 times the usual size of the 24 hours before it.
+  The usual size is measured so that jumps hardly change it (bipower variation). The number 5 is fixed now
+  and will not be tuned.
+1. **Smooth part and jump part apart** (HAR-CJ). HAR's three averages use the volatility without jumps. The
+   jump part gets its own 1-day, 7-day and 30-day columns.
+2. **Merton's three numbers** over the past 30 days: jumps per day, average size with its sign, spread.
+3. **Jumps breed jumps.** The variance made by recent jumps, with half forgotten every day, up-jumps and
+   down-jumps apart.
+
+- The three compete. Each is added to the final HAR (0.2271), and also to the best LSTM (30 coins, then
+  Bitcoin, 0.2466). The usual keep rule applies.
+- Because so many ideas were already tried on these years, a HAR idea that passes must **also** improve
+  the same HAR on Ethereum, 2023-2025. Otherwise it is recorded as luck.
