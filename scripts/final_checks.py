@@ -105,9 +105,10 @@ def luck(config):
                "round 1 LSTM": experiments.load_run("feature_3_negative_return").query("model == 'lstm' and setting == 1")}
     print(f"{ideas.shape[1]} forecasts tried in round 2. Candidate {best['qlike'].mean():.4f}")
     for name, table in round_1.items():
-        gain, lucky, chance = evaluate.luck_check(table.groupby(level=0)["qlike"].mean(), ideas)
+        gain, lucky, chance, fair_chance = evaluate.luck_check(table.groupby(level=0)["qlike"].mean(), ideas)
         print(f"  Against {name}: best gain {gain:.4f}. Luck alone reaches {lucky:.4f} one time in 20, "
-              f"and this much {chance:.1%} of the time")
+              f"and this much {chance:.1%} of the time.\n"
+              f"    Each gain divided by its own uncertainty: {fair_chance:.1%} of the time")
 
 
 def averages(config):

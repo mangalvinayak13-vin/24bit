@@ -122,6 +122,16 @@ def test_luck_check_tells_a_real_gain_from_noise():
     assert evaluate.luck_check(baseline, noise.assign(good=noise[0] - 0.1), repeats=300)[2] < 0.01
 
 
+def test_one_terrible_idea_does_not_hide_a_real_gain():
+    random = np.random.default_rng(0)
+    baseline = pd.Series(random.normal(1, 0.3, 1000))
+    ideas = pd.DataFrame({k: baseline + random.normal(0, 0.3, 1000) for k in range(20)})
+    wild = baseline + random.normal(1, 10, 1000)
+    chances = evaluate.luck_check(baseline, ideas.assign(good=ideas[0] - 0.1, wild=wild), repeats=300)[2:]
+    assert chances[0] > 0.05 and chances[1] < 0.01
+    assert evaluate.luck_check(baseline, ideas.assign(wild=wild), repeats=300)[3] > 0.05
+
+
 def test_ranges_and_chances_are_honest_on_made_up_data():
     table = fake_forecasts(1500).assign(log_vol=-3.7)
     result = evaluate.ranges_and_chances(table, pd.Series(np.exp(-3.5), index=table.index))

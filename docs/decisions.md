@@ -152,14 +152,15 @@ time changes. "Same steps" is the once-a-day LSTM with the same amount of traini
 | 24 hours | 365 | 0.2290 | 0.2783 | |
 | 12 hours | 730 | **0.2259, keep** | 0.3125 | 0.3677 |
 | 6 hours | 1,460 | 0.2247, drop | 0.4114 | 0.5868 |
-| 3 hours | 2,920 | 0.2261, drop | LSTM_3 | STEPS_3 |
-| 1 hour | 8,760 | 0.2262, drop | LSTM_1 | STEPS_1 |
+| 3 hours | 2,920 | 0.2261, drop | 0.5687 | 0.6556 |
+| 1 hour | 8,760 | 0.2262, drop | 0.6058 | 0.5721 |
 
 - 6, 3 and 1 hours are compared with 12 hours, because that was kept.
 - The examples overlap. Two that start 1 hour apart share 23 of their 24 hours, so 24 times the
   examples is not 24 times the information. HAR gains almost nothing after 12 hours.
-- For the LSTM, more examples are better than the same amount of extra training, but both are
-  worse than stopping early. It starts to memorise.
+- For the LSTM every shorter interval is much worse. From 12 to 3 hours, new examples hurt less
+  than the same amount of extra training on the old ones. At 1 hour even that is gone. Both ways
+  the net trains too long and memorises.
 
 ## Step 4: other models
 
@@ -207,6 +208,9 @@ under 1%, and no better than the final HAR (0.2271). Drop.
 The first tuning run had loaded its data before the open interest fix, so the 18 settings that
 use it were run again. The numbers above are from the second run.
 
+**Weights tweaked by an agent** (28 tries, branch `round2-9-weight-agent`): 0.2751 -> 0.2608, and
+0.2358 -> 0.2230 on 2025, which it had not seen. Better, but still behind HAR.
+
 **Averages of the final HAR and another model** (0.2271 alone):
 
 | Averaged with | QLIKE | Decision |
@@ -251,10 +255,20 @@ the 1% limit. 8 GB of data confirmed that the plain 5-minute choice was fine.
 
 - **Choosing with earlier years only:** on 2023-2025 this gives 0.2485. With hindsight it is 0.2346,
   and round 1's HAR gets 0.3029. So about 80% of the gain is real and 20% was hindsight.
-- **Correction for the number of ideas:** 170 forecasts were tried in round 2. If none of
-  them were truly better, the best would still gain this much by luck 1.8% of the time against
-  round 1's HAR, and 4.8% of the time against its LSTM. So the lead over the LSTM only just
-  passes the usual 5% limit.
+- **Correction for the number of ideas:** 179 forecasts were tried in round 2. How often would luck
+  alone make the best of so many look this good?
+
+| Test | Against round 1 HAR | Against round 1 LSTM |
+|---|---|---|
+| Planned test, 170 forecasts | 1.8% | 4.8% |
+| Planned test, with the 9 short-interval LSTMs added | 28% | 36% |
+| Each gain divided by its own uncertainty, all 179 | under 0.1% | 4.1% |
+
+  The planned test compares raw gains. The nine short-interval LSTMs are so bad and so jumpy that
+  they alone decide what "luck" can reach. The last row is the known repair for this (Hansen, 2005),
+  and it hardly changes when the bad models are added. We added it only after seeing the planned test
+  go wrong, so all three rows are shown. The lead over HAR is solid. The lead over the LSTM only
+  just passes the usual 5% limit.
 - **The last steps are the least certain.** Taken alone, the 95% ranges for HARQ, aggressive buying,
   open interest and the 12-hour examples all include zero. Weekends, last hours and DVOL do not.
 - **Ranges and chances:** the 80% range held on 79.0% of unseen days (70% in 2022, a wild year, and

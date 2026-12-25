@@ -179,7 +179,11 @@ def luck_check(baseline, ideas, block=20, repeats=2000, seed=0):
     baseline: one QLIKE per day. ideas: one column of QLIKE per idea, same days.
     We redraw the days in blocks after removing each idea's real gain, so that every idea is
     worthless by construction, and look at the best gain that still appears. Returns the best real
-    gain, the gain luck reaches 5% of the time, and how often luck does at least as well.
+    gain, the gain luck reaches 5% of the time, how often luck does at least as well, and the same
+    chance with every gain divided by its own uncertainty.
+
+    The last one (Hansen, 2005) is fairer when some ideas are terrible: their scores jump around so
+    much that without the division they decide alone what "luck" can reach.
     """
     gains = (-ideas.sub(baseline, axis=0)).to_numpy()
     average = gains.mean(axis=0)
@@ -187,12 +191,15 @@ def luck_check(baseline, ideas, block=20, repeats=2000, seed=0):
     random = np.random.default_rng(seed)
     n = len(gains)
     n_blocks = int(np.ceil(n / block))
-    lucky = np.empty(repeats)
+    lucky = np.empty((repeats, gains.shape[1]))
     for r in range(repeats):
         starts = random.integers(0, n - block + 1, size=n_blocks)
         positions = (starts[:, None] + np.arange(block)).ravel()[:n]
-        lucky[r] = no_gain[positions].mean(axis=0).max()
-    return average.max(), np.quantile(lucky, 0.95), np.mean(lucky >= average.max())
+        lucky[r] = no_gain[positions].mean(axis=0)
+    best = lucky.max(axis=1)
+    spread = lucky.std(axis=0) + 1e-12  # an idea equal to the baseline has no spread at all
+    fair_chance = np.mean((lucky / spread).max(axis=1) >= (average / spread).max())
+    return average.max(), np.quantile(best, 0.95), np.mean(best >= average.max()), fair_chance
 
 
 # ---------- ranges and chances ----------

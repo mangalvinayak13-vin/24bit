@@ -77,7 +77,8 @@ Run them in this order. Times are from a 10-core laptop without using a GPU.
 `har_2017`, `lstm_2017` and `lstm_more_data` need `download_coins.py` first.
 
 Two side studies have their own branches: `round2-4b-shorter-intervals` (training examples every
-12, 6, 3 and 1 hours) and `round2-9-weight-agent` (an agent that tweaks the LSTM's weights).
+12, 6, 3 and 1 hours) and `round2-9-weight-agent` (an agent that tweaks the LSTM's weights). The
+agent cut the LSTM's error from 0.275 to 0.261, also in a year it had not seen, but HAR is still ahead.
 
 ## Notes
 

@@ -170,3 +170,7 @@ A separate reviewer rebuilt the model from the rules and got the same score, and
 did find that the open interest used was often not the day's last reading, because Binance's files
 are not in time order. That is fixed, and every run that used it is repeated. Only the repeated
 runs count.
+
+## Added on 25 December, after the results
+- **Number of ideas:** the planned test breaks when some ideas are terrible, so we also divide each
+  gain by its own uncertainty. This was added after seeing the problem. Both results are reported.
