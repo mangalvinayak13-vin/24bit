@@ -65,7 +65,11 @@
 - Every forecast is saved before its day begins, in `docs/live_log.csv`
 - 2026 was already used in round 1, so only new days count from now on
 
-**Slide 14. What I learned**
+**Slide 14. Does it work on another coin?**
+- Same recipe, no tuning, on Ethereum 2023-2025: 0.244, against 0.270 (round 1 HAR) and 0.294 (LSTM)
+- The lead over HAR is outside luck. The lead over the LSTM is not certain: one crash day decides much of it
+
+**Slide 15. What I learned**
 - A simple model with the right clues beat a neural net
 - Most ideas fail, and writing them down is part of the result
 - Test for leaks when a result looks too good

@@ -106,6 +106,8 @@ full UTC day. This gives twice the examples, but they overlap, so not twice the 
   and test each choice on the year after. This shows how much of the gain is hindsight.
 - **Published in time.** A number counts only from the moment it was public. Open interest comes out
   7 hours after the day ends, so we use the day before's.
+- **Another coin.** The finished recipe was run on Ethereum without tuning. If round 2 had only
+  found lucky patterns in Bitcoin's past, they should fail there. It still beat round 1's HAR.
 - **2026 is used up.** Round 1 looked at it, and the Saturday/Sunday idea came from it. Round 2's
   2026 score is reported, but is not a clean test. The live log is.
 

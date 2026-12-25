@@ -27,6 +27,10 @@ so part of the gain is hindsight. Choosing with earlier years only keeps about 8
 **On 2026** the scores are 0.174 (round 2), 0.180 (round 1 LSTM), 0.206 (round 1 HAR) and 0.351
 (last value). 2026 was a clean, locked test for round 1 only. Round 2 had already seen it.
 
+**On Ethereum**, which was never used for a choice, the same recipe also has the lowest error
+(2023-2025): 0.244, against 0.270 for round 1's HAR and 0.294 for its LSTM. The lead over HAR is
+outside luck. The lead over the LSTM could be luck.
+
 New forecasts are saved before each day begins, in `docs/live_log.csv`. That is the clean test.
 
 ## Setup
@@ -79,6 +83,15 @@ Run them in this order. Times are from a 10-core laptop without using a GPU.
 Two side studies have their own branches: `round2-4b-shorter-intervals` (training examples every
 12, 6, 3 and 1 hours) and `round2-9-weight-agent` (an agent that tweaks the LSTM's weights). The
 agent cut the LSTM's error from 0.275 to 0.261, also in a year it had not seen, but HAR is still ahead.
+
+### Round 3
+
+| Command | Result | Time |
+|---|---|---|
+| `python scripts/download_eth.py` | Ethereum's DVOL and open interest. Its prices come from `download_coins.py` | 1-2 min |
+| `python scripts/backtest.py configs/ethereum.yaml` | The round 2 recipe on Ethereum | 2 min |
+| `python scripts/ethereum_check.py` | Is the lead outside luck? Is there a leak? | seconds |
+| `python scripts/try_ideas.py configs/har_shrink.yaml` | Smaller weights. Then `har_round_3` for the other ideas | under 1 min each |
 
 ## Notes
 

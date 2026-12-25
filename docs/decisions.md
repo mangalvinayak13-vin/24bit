@@ -302,3 +302,50 @@ It came first again, but the lead over round 1's LSTM is small here and could be
 **Live log.** The first forecast was planned for 25 December 2026. The laptop ran out of battery at
 01:52 and slept through the 20 minutes in which it must be saved, so that day has no forecast. It
 was not filled in afterwards, because that would not be a forecast.
+
+---
+
+# Round 3
+
+Rules written first (`docs/rules.md`). Bitcoin's 2026 was not used.
+
+## Test 1: the same recipe on Ethereum (`configs/ethereum.yaml`)
+
+Ethereum was never scored before, and nothing was tuned on it. 2023-2025, 1,094 days.
+
+| Method | QLIKE | Round 2 minus it | 95% range |
+|---|---|---|---|
+| **Round 2 HAR** | **0.2436** | | |
+| Round 2 HAR, once a day | 0.2463 | -0.0027 | -0.0053 to -0.0005 |
+| Round 1 HAR + 4 features | 0.2703 | -0.0267 | -0.0418 to -0.0078 |
+| Round 1 LSTM + 2 features | 0.2938 | -0.0502 | -0.1381 to +0.0029 |
+| DVOL alone | 0.3482 | -0.1046 | -0.1437 to -0.0663 |
+| Last value | 0.3766 | -0.1330 | -0.1639 to -0.0955 |
+
+- **Half a pass.** It has the lowest error, and its lead over round 1's HAR is outside luck, in all
+  three years. Its lead over the LSTM just touches zero, so by our rule that part could be luck.
+- **One day matters a lot.** On 17 August 2023 the LSTM scored 98 and ours 56. This day alone makes
+  about a fifth of our whole error. Without it (looked at afterwards) the lead over the LSTM is
+  -0.011, range -0.025 to +0.006. Ours was closer on 60% of the days.
+- **The gain is smaller than on Bitcoin:** 10% below round 1's HAR here, 22% there. Bitcoin's
+  2022-2025 was used for choosing, so that is what we should expect.
+- The 12-hour version beats the once-a-day version here too, but only by about 1%.
+- Ethereum and Bitcoin move together, so this is a second look, not a fully independent one.
+- **Leak test:** changing every Ethereum input from 5 August 2024 on changed no forecast up to that day.
+
+## Test 2: a few ideas on Bitcoin (6 of at most 20 used)
+
+| Idea | QLIKE, from 0.2271 | Better in | Verdict |
+|---|---|---|---|
+| Smaller weights, 10 made-up days | 0.2275 (+0.1%) | 1 of 4 years | drop |
+| Smaller weights, 100 made-up days | 0.2317 (+2.0%) | 0 of 4 | drop |
+| Smaller weights, 1000 made-up days | 0.2615 (+15.1%) | 0 of 4 | drop |
+| Average of 2, 3 and 4 years | 0.2284 (+0.5%) | 0 of 4 | drop |
+| Change in DVOL | 0.2254 (-0.8%) | 2 of 4 | drop |
+| Ethereum's DVOL compared with Bitcoin's | 0.2290 (+0.8%) | 0 of 4 | drop |
+
+- HAR's weights are already well measured: it has about 15 numbers and 2,000 examples. Holding them
+  back only throws information away. That cure is for models that memorise, which HAR does not.
+- **Not tested:** short-term against long-term expected volatility, and the price of protection against a
+  crash. Free option trades start on 21 November 2024, too late for a four-year test.
+- **The final model does not change.**
