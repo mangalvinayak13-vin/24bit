@@ -12,11 +12,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 
-from btcvol.data import DATA_DIR, PROJECT_DIR, fetch
+from btcvol.data import COIN, DATA_DIR, PROJECT_DIR, fetch
 
 RAW_DIR = DATA_DIR / "raw_other"
 DAILY_FILE = DATA_DIR / "other_daily.csv"
 DVOL_FILE = DATA_DIR / "dvol_hourly.csv"
+ETH_DVOL_FILE = DATA_DIR / "dvol_hourly_ETHUSDT.csv"
+ETH_INTEREST_FILE = DATA_DIR / "open_interest_ETHUSDT.csv"
 EVENTS_FILE = DATA_DIR / "us_events.csv"
 RATE_DATES_FILE = PROJECT_DIR / "configs" / "us_rate_dates.txt"
 FUTURES_URL = "https://data.binance.vision/data/futures/um"
@@ -43,7 +45,7 @@ def time_stamp():
 
 # ---------- options and futures ----------
 
-def dvol(first_day, last_day):
+def dvol(first_day, last_day, currency="BTC"):
     """Deribit's DVOL: the yearly volatility that option prices imply for the next 30 days.
 
     Returns hourly values, each dated at the moment it became known.
@@ -53,10 +55,11 @@ def dvol(first_day, last_day):
         # 1000 hourly candles fit in one reply, so a month (744 hours) is safe.
         start = int(month.start_time.timestamp() * 1000)
         end = int(month.end_time.timestamp() * 1000)
-        url = ("https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC"
-               f"&start_timestamp={start}&end_timestamp={end}&resolution=3600")
+        url = ("https://www.deribit.com/api/v2/public/get_volatility_index_data?"
+               f"currency={currency}&start_timestamp={start}&end_timestamp={end}&resolution=3600")
         # The current month is not complete, so its file is named by the minute it was fetched.
-        name = f"dvol-{month}.json" if month.end_time < last_day else f"dvol-{month}-{time_stamp()}.json"
+        name = f"dvol-{month}" if currency == "BTC" else f"dvol-{currency}-{month}"
+        name += ".json" if month.end_time < last_day else f"-{time_stamp()}.json"
         rows = json.loads(fetch_once(url, name))["result"]["data"]
         parts.append(pd.DataFrame(rows, columns=["time", "open", "high", "low", "close"]))
     table = pd.concat(parts)
@@ -78,15 +81,15 @@ def funding_rate(first_day, last_day):
     return table["last_funding_rate"].groupby(table.index.normalize()).mean()
 
 
-def open_interest(first_day, last_day):
-    """Bitcoin held in open futures contracts, at the last reading of each day.
+def open_interest(first_day, last_day, coin=COIN):
+    """Coins held in open futures contracts, at the last reading of each day.
 
     Binance publishes a day's file about 7 hours after the day ends, too late for a forecast made
     at midnight. So each reading is dated one day later than it was taken.
     """
     def one_day(day):
-        name = f"BTCUSDT-metrics-{day:%Y-%m-%d}.zip"
-        content = fetch_once(f"{FUTURES_URL}/daily/metrics/BTCUSDT/{name}", f"metrics/{name}")
+        name = f"{coin}-metrics-{day:%Y-%m-%d}.zip"
+        content = fetch_once(f"{FUTURES_URL}/daily/metrics/{coin}/{name}", f"metrics/{name}")
         if content is None:
             return None
         table = pd.read_csv(io.BytesIO(content), compression="zip")
@@ -166,8 +169,19 @@ def download_other(last_day):
     return table.apply(lambda column: f"{column.first_valid_index():%Y-%m-%d}, {column.count()} values")
 
 
-def add_other(days, start_hour=0):
-    """Add the outside information to the daily Bitcoin table.
+def download_eth(last_day):
+    """Ethereum's own DVOL and open interest. Both are free from the dates below."""
+    last_day = pd.Timestamp(last_day)
+    dvol("2021-03-25", last_day, "ETH").to_csv(ETH_DVOL_FILE)
+    interest = open_interest("2021-12-01", last_day, "ETHUSDT")
+    interest.rename("open_interest").rename_axis("day").to_csv(ETH_INTEREST_FILE)
+    return interest
+
+
+def add_other(days, start_hour=0, coin=COIN):
+    """Add the outside information to a daily table.
+
+    DVOL and open interest are Bitcoin's, or Ethereum's own if coin is ETHUSDT.
 
     On a day without a new value the last published one is repeated, for at most 10 days.
     Nothing is filled in before a source begins. If days start at 06:00, the daily sources are
@@ -175,10 +189,16 @@ def add_other(days, start_hour=0):
     """
     calendar = pd.date_range("2017-01-01", days.index[-1], freq="D")
     table = pd.read_csv(DAILY_FILE, index_col="day", parse_dates=["day"]).reindex(calendar)
-    hourly = pd.read_csv(DVOL_FILE, index_col="known_at", parse_dates=["known_at"])["close"]
+    if coin == "ETHUSDT":
+        interest = pd.read_csv(ETH_INTEREST_FILE, index_col="day", parse_dates=["day"])
+        table["open_interest"] = interest["open_interest"].reindex(calendar)
     day_ends = calendar + pd.Timedelta(days=1, hours=start_hour)
     # The newest value known when the day ends, if it is less than a day old.
-    table["dvol"] = hourly.reindex(day_ends, method="ffill", tolerance=pd.Timedelta(hours=23)).to_numpy()
+    files = {"dvol": ETH_DVOL_FILE if coin == "ETHUSDT" else DVOL_FILE, "eth_dvol": ETH_DVOL_FILE}
+    for name, path in files.items():
+        if path.exists():
+            hourly = pd.read_csv(path, index_col="known_at", parse_dates=["known_at"])["close"]
+            table[name] = hourly.reindex(day_ends, method="ffill", tolerance=pd.Timedelta(hours=23)).to_numpy()
     return days.join(table.ffill(limit=10))
 
 

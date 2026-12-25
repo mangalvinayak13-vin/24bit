@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from btcvol import evaluate, features, models
+from btcvol import evaluate, features, models, sources
 from btcvol.target import daily_table
 
 FEATURES = ["sat_sun", "last_hours", "harq", "volume", "buy_share", "daily_return"]
@@ -74,3 +74,21 @@ def test_other_coins_get_bitcoins_level():
     btc = pd.DataFrame({"vol": 0.02, "up_var": 0.0002}, index=index)
     coin = pd.DataFrame({"vol": 0.06, "up_var": 0.0018}, index=index)
     pd.testing.assert_frame_equal(evaluate.same_level(coin, btc, index[-1]), btc)
+
+
+def test_ethereum_gets_its_own_outside_information(tmp_path, monkeypatch):
+    days = pd.DataFrame({"vol": 0.02}, index=pd.date_range("2024-01-01", periods=3, freq="D"))
+    pd.DataFrame({"open_interest": 1.0}, index=days.index.rename("day")).to_csv(tmp_path / "daily.csv")
+    pd.DataFrame({"open_interest": 2.0}, index=days.index.rename("day")).to_csv(tmp_path / "eth_interest.csv")
+    # One reading at each midnight. The one that opens a day must not be used for the day itself
+    # but for the day that just ended.
+    midnights = pd.date_range("2024-01-01", periods=4, freq="D", name="known_at")
+    pd.Series([10, 11, 12, 13], index=midnights, name="close").to_csv(tmp_path / "dvol.csv")
+    pd.Series([20, 21, 22, 23], index=midnights, name="close").to_csv(tmp_path / "eth_dvol.csv")
+    for name, file in [("DAILY_FILE", "daily"), ("DVOL_FILE", "dvol"), ("ETH_DVOL_FILE", "eth_dvol"),
+                       ("ETH_INTEREST_FILE", "eth_interest")]:
+        monkeypatch.setattr(sources, name, tmp_path / f"{file}.csv")
+    bitcoin, ether = sources.add_other(days), sources.add_other(days, coin="ETHUSDT")
+    assert bitcoin["dvol"].tolist() == [11, 12, 13] and bitcoin["eth_dvol"].tolist() == [21, 22, 23]
+    assert ether["dvol"].tolist() == [21, 22, 23]
+    assert (bitcoin["open_interest"] == 1).all() and (ether["open_interest"] == 2).all()

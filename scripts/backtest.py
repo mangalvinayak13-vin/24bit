@@ -8,7 +8,7 @@ import argparse
 import pandas as pd
 import yaml
 
-from btcvol import evaluate, experiments
+from btcvol import data, evaluate, experiments
 from btcvol.experiments import MAX_SETTINGS, RUNS_DIR
 
 
@@ -73,9 +73,11 @@ def main():
     if use_locked:
         check_final_run(config["name"])
     first_day = config.get("first_day", "2019-01-01")
-    days = experiments.load_days(use_locked, first_day)
+    coin = config.get("coin", data.COIN)
+    days = experiments.load_days(use_locked, first_day, coin=coin)
     extra = experiments.load_all_extra(
-        [setting for options in config["models"].values() for setting in options["settings"]], first_day, use_locked)
+        [setting for options in config["models"].values() for setting in options["settings"]],
+        first_day, use_locked, coin)
     print(f"{config['name']}: {config['first_month']} to {config['last_month']}")
     with experiments.start_pool(days, extra) as pool:
         forecasts = pd.concat([

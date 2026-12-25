@@ -7,7 +7,7 @@ from btcvol import evaluate, features, models, sources
 FEATURES = ["weekend", "daily_return", "negative_return", "volume"]
 ALL_FEATURES = FEATURES + ["sat_sun", "holiday", "news", "trades", "buy_share", "up_down", "jump",
                            "last_hours", "fading", "harq", "long_memory", "dvol", "funding",
-                           "open_interest", "vix", "dollar", "placebo"]
+                           "open_interest", "vix", "dollar", "placebo", "dvol_change", "eth_dvol"]
 SETTINGS = {
     "last_value": {},
     "ewma": {"decay": 0.8},
@@ -29,7 +29,7 @@ def fake_days(n=400):
         "daily_return": random.normal(0, 1, n) * vol,
         "volume": np.exp(random.normal(10, 0.3, n)),
     }, index=pd.date_range("2021-01-01", periods=n, freq="D"))
-    for name in ["trades", "dvol", "open_interest", "vix", "dollar", "placebo", "funding", "buy_share"]:
+    for name in ["trades", "dvol", "eth_dvol", "open_interest", "vix", "dollar", "placebo", "funding", "buy_share"]:
         table[name] = random.uniform(0.3, 0.7, n)
     for name in ["up_var", "down_var", "smooth_var", "last_hour_var", "last_6h_var", "quarticity",
                  "fading_2h_var", "fading_8h_var", "fading_24h_var"]:
@@ -84,14 +84,23 @@ def test_lstm_on_top_of_har_does_not_look_ahead():
     np.testing.assert_allclose(before.loc[:days.index[380]], after.loc[:days.index[380]])
 
 
+@pytest.mark.parametrize("extra", [{"shrink": 100}, {"windows": [150, 250]}])
+def test_newer_har_options_do_not_look_ahead(extra, no_files):
+    check_har_options(extra, "vol")
+
+
 @pytest.mark.parametrize("extra", [{"weekday_adjust": True}, {"half_life": 90}, {"loss": "qlike"}])
 def test_har_options_do_not_look_ahead(extra, no_files):
+    check_har_options(extra, "var")
+
+
+def check_har_options(extra, average):
     days = fake_days()
     spoiled = days.copy()
     spoiled.iloc[380:] *= 5
     usable = evaluate.usable_days(days)
     train_days, forecast_days = usable[usable < days.index[350]], usable[usable >= days.index[350]]
-    setting = {"window": None, "average": "var", "features": ALL_FEATURES, **extra}
+    setting = {"window": None, "average": average, "features": ALL_FEATURES, **extra}
     before = models.har(days, train_days, forecast_days, setting, 0)
     after = models.har(spoiled, train_days, forecast_days, setting, 0)
     same = before.index <= days.index[380]
@@ -107,6 +116,27 @@ def test_qlike_fit_is_better_on_qlike_than_the_usual_fit():
         ratio = np.exp(2 * (y - x @ models.fit_line(x, y, np.ones(2000), loss)))
         return np.mean(ratio - np.log(ratio) - 1)
     assert score("qlike") < score("squared")
+
+
+def test_shrink_pulls_weights_to_zero_but_not_the_constant():
+    random = np.random.default_rng(0)
+    x = np.column_stack([np.ones(500), random.normal(size=500)])
+    y = x @ [-3.7, 0.4] + random.normal(0, 0.1, 500)
+    plain, pulled, all_pulled = [models.fit_line(x, y, np.ones(500), "squared", s) for s in (0, 500, 1e9)]
+    assert pulled[1] == pytest.approx(plain[1] / 2)  # as many made-up days as real ones
+    assert all_pulled == pytest.approx([y.mean(), 0], abs=1e-5)
+    # The same input in other units must be pulled equally hard.
+    other_units = models.fit_line(x * [1, 1000], y, np.ones(500), "squared", 500)
+    assert other_units[1] * 1000 == pytest.approx(pulled[1])
+
+
+def test_windows_is_the_average_of_its_parts():
+    days = fake_days()
+    usable = evaluate.usable_days(days)
+    run = lambda **window: models.har(days, usable[:300], usable[300:310], {"average": "vol", **window}, 0)
+    both, short, long = run(windows=[150, 250]), run(window=150), run(window=250)
+    assert both.index.equals(short.index)
+    np.testing.assert_allclose(both, (short + long.loc[short.index]) / 2)
 
 
 def test_us_holidays():

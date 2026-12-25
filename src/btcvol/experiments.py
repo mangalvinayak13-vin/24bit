@@ -27,30 +27,31 @@ def committed_version():
     return git("rev-parse", "HEAD")
 
 
-def load_days(include_locked=False, first_day=data.FIRST_DAY, with_fine=False):
-    """The daily Bitcoin table, with the outside information added if it was downloaded."""
-    days = target.daily_table(data.load_candles(include_locked, first_day))
+def load_days(include_locked=False, first_day=data.FIRST_DAY, with_fine=False, coin=data.COIN):
+    """The daily table of the coin we forecast, with the outside information added if it was downloaded."""
+    days = target.daily_table(data.load_candles(include_locked, first_day, coin))
     if with_fine:
         days = fine.add_fine(days)
-    return sources.add_other(days) if sources.DAILY_FILE.exists() else days
+    return sources.add_other(days, coin=coin) if sources.DAILY_FILE.exists() else days
 
 
 def load_extra(job):
     """One extra table to learn from."""
-    kind, value, first_day, include_locked = job
+    kind, value, first_day, include_locked, main_coin = job
     if kind == "hour":
-        table = target.daily_table(data.load_candles(include_locked, first_day), start_hour=value)
-        return kind, value, sources.add_other(table, start_hour=value)
+        table = target.daily_table(data.load_candles(include_locked, first_day, main_coin), start_hour=value)
+        return kind, value, sources.add_other(table, start_hour=value, coin=main_coin)
     # Futures, options and US markets are the same for every coin, so the Bitcoin values are used.
     return kind, 0, sources.add_other(target.daily_table(data.load_candles(include_locked, first_day, coin=value)))
 
 
-def load_all_extra(settings, first_day=data.FIRST_DAY, include_locked=False):
+def load_all_extra(settings, first_day=data.FIRST_DAY, include_locked=False, coin=data.COIN):
     """The extra tables needed by a list of settings."""
     every = [setting["every_hours"] for setting in settings if "every_hours" in setting]
-    jobs = [("hour", hour, first_day, include_locked) for hour in range(1, 24) if any(hour % e == 0 for e in every)]
+    jobs = [("hour", hour, first_day, include_locked, coin)
+            for hour in range(1, 24) if any(hour % e == 0 for e in every)]
     if any(setting.get("coins") for setting in settings):
-        jobs += [("coin", coin, first_day, include_locked) for coin in data.OTHER_COINS]
+        jobs += [("coin", other, first_day, include_locked, coin) for other in data.OTHER_COINS]
     if not jobs:
         return []
     with ProcessPoolExecutor(6) as pool:

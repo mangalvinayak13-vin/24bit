@@ -124,10 +124,20 @@ def har_inputs(log_vol, average):
     return np.log(table) / power if power else table
 
 
-def fit_line(x, y, day_weights, loss):
-    """Find the weights of a straight-line fit."""
+def fit_line(x, y, day_weights, loss, shrink=0):
+    """Find the weights of a straight-line fit.
+
+    shrink adds that many made-up days which all say "this input does nothing". It pulls every
+    weight towards zero, except the constant. Real evidence has to outvote them (ridge regression).
+    """
     root = np.sqrt(day_weights)
-    weights = np.linalg.lstsq(x * root[:, None], y * root, rcond=None)[0]
+    if shrink and loss == "qlike":
+        raise ValueError("shrink only works with the squared loss")
+    # One extra row per input. Using its spread makes the pull equal for inputs of any size. The
+    # constant has no spread, so it is left free.
+    pull = np.diag(np.sqrt(shrink) * x.std(axis=0))
+    rows = np.vstack([x * root[:, None], pull])
+    weights = np.linalg.lstsq(rows, np.append(y * root, np.zeros(len(pull))), rcond=None)[0]
     if loss == "qlike":
         # Start from the usual fit, then walk downhill on QLIKE itself (Newton's method).
         for _ in range(50):
@@ -163,13 +173,23 @@ def har_table(days, setting, start_hour, pattern):
     return inputs.shift(1)
 
 
+def without(setting, name):
+    return {key: value for key, value in setting.items() if key != name}
+
+
 def har(days, train_days, forecast_days, setting, seed, extra=()):
     """Linear fit: log vol = a + b*day + c*week + d*month (+ extra features).
 
     Optional settings: features, weekday_adjust (remove the weekday pattern first),
     half_life (a day this many days old counts half as much), loss ("squared" or "qlike"),
-    every_hours and coins (more examples to learn from, given in `extra`).
+    every_hours and coins (more examples to learn from, given in `extra`), shrink (see fit_line),
+    windows (average the same model trained on each of these numbers of days).
     """
+    if "windows" in setting:
+        parts = [har(days, train_days, forecast_days, {**without(setting, "windows"), "window": window}, seed, extra)
+                 for window in setting["windows"]]
+        # Keep the days that every part was trained on, which are those of the shortest window.
+        return pd.concat(parts, axis=1, join="inner").mean(axis=1)
     log_vol = np.log(days["vol"])
     pattern = pd.Series(0.0, index=days.index)
     if setting.get("weekday_adjust"):
@@ -190,7 +210,8 @@ def har(days, train_days, forecast_days, setting, seed, extra=()):
     age = (fit_days[-1] - x.index).days.to_numpy()
     half_life = setting.get("half_life")
     day_weights = 0.5 ** (age / half_life) if half_life else np.ones(len(x))
-    weights = fit_line(x.to_numpy(), y.to_numpy(), day_weights, setting.get("loss", "squared"))
+    weights = fit_line(x.to_numpy(), y.to_numpy(), day_weights, setting.get("loss", "squared"),
+                       setting.get("shrink", 0))
     # Only the usual midnight days are returned, so the bias is measured on those alone.
     all_days = fit_days.append(forecast_days)
     return inputs.loc[all_days] @ weights + pattern.loc[all_days]

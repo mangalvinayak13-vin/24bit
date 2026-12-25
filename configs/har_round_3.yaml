@@ -1,0 +1,8 @@
+# Round 3, test 2: the other ideas, one at a time.
+name: har_round_3
+model: har
+start_after: har_shrink
+ideas:
+  - {name: "average of 2, 3 and 4 years", set: {every_hours: 12, windows: [730, 1095, 1460]}}
+  - {name: change in DVOL, add: [dvol_change]}
+  - {name: Ethereum DVOL, add: [eth_dvol]}

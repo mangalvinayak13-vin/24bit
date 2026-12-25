@@ -75,6 +75,9 @@ def feature_columns(days, names, start_hour=0):
 
         # ----- from outside -----
         "dvol": lambda: {"dvol": np.log(days["dvol"])},
+        # Is the options market getting more nervous, or less?
+        "dvol_change": lambda: {"dvol_1d": np.log(days["dvol"]).diff(), "dvol_7d": np.log(days["dvol"]).diff(7)},
+        "eth_dvol": lambda: {"eth_dvol": np.log(days["eth_dvol"] / days["dvol"])},
         "funding": lambda: {"funding": days["funding"] * 1000, "funding_size": days["funding"].abs() * 1000},
         "open_interest": lambda: {"oi_change": np.log(days["open_interest"]).diff(),
                                   "oi_level": compared_with_usual(days["open_interest"])},
