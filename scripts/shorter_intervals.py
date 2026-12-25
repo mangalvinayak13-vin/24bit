@@ -21,21 +21,22 @@ def main():
     extra = experiments.load_all_extra([{"every_hours": hours} for hours in config["every_hours"]])
     setting, log, forecasts = config["setting"], [], []
 
-    def run(name, setting, epochs, examples):
+    def run(name, setting, epochs, examples, is_idea=True):
         table = fast_lstm.walk_forward(days, extra, setting, config["seeds"], "2022-01", "2025-12", epochs)
         table["setting"] = len(forecasts)
         forecasts.append(table)
         keep, reason = evaluate.keep_idea(forecasts[0], table)
-        log.append({"number": len(forecasts) - 1, "idea": name, "keep": keep and len(forecasts) > 1,
+        log.append({"number": len(forecasts) - 1, "idea": name, "keep": keep and is_idea,
                     "result": reason, "qlike": table["qlike"].mean(), "examples": examples, "setting": str(setting)})
         print(f"{'KEEP' if log[-1]['keep'] else 'drop'}  {name:<44} {reason}", flush=True)
 
     per_year = 365
-    run("once a day", setting, setting["epochs"], per_year)
+    run("once a day", setting, setting["epochs"], per_year, is_idea=False)
     for hours in config["every_hours"]:
         times = 24 // hours
         run(f"every {hours} hours", {**setting, "every_hours": hours}, setting["epochs"], per_year * times)
-        run(f"once a day, as many steps as every {hours} hours", setting, setting["epochs"] * times, per_year)
+        run(f"once a day, as many steps as every {hours} hours", setting, setting["epochs"] * times, per_year,
+            is_idea=False)  # only shown for comparison
     forecasts = pd.concat(forecasts)
     forecasts.index.name = "day"
     experiments.save_run(config["name"], config, commit,
