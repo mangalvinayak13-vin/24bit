@@ -1,0 +1,11 @@
+# Round 2's frozen model on 2026, run once. 2026 is marked "seen before": round 1 was tested on it
+# and the Saturday/Sunday idea came from looking at it. So this is not a clean test.
+name: seen_before_2026
+first_month: 2026-01
+last_month: 2026-12
+seen_before: true
+
+models:
+  har:
+    settings:
+      - {window: 1095, average: vol, every_hours: 12, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
