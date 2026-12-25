@@ -13,6 +13,7 @@ SETTINGS = {
     "ewma": {"decay": 0.8},
     "garch": {"window": None, "dist": "t"},
     "har": {"window": None, "average": "log", "features": FEATURES},
+    "har_options": {"window": None, "average": "log", "features": FEATURES},
     "trees": {"window": None, "average": "vol", "lr": 0.1, "trees": 20, "leaves": 4, "min_days": 20,
               "features": FEATURES},
     "lstm": {"hidden": 8, "lr": 0.01, "epochs": 2, "features": FEATURES},
@@ -34,6 +35,8 @@ def fake_days(n=400):
     for name in ["up_var", "down_var", "smooth_var", "last_hour_var", "last_6h_var", "quarticity",
                  "jump_squares", "up_jump_fading", "down_jump_fading", "fading_2h_var", "fading_8h_var", "fading_24h_var"]:
         table[name] = vol ** (4 if name == "quarticity" else 2) * random.uniform(0.3, 0.7, n)
+    for name in ["iv_near", "iv_weeks", "iv_months", "crash_price"]:
+        table[name] = random.uniform(0.3, 0.7, n)
     table["n_jumps"] = random.integers(0, 5, n)
     table["jump_sum"] = random.normal(0, 0.1, n) * vol
     return table

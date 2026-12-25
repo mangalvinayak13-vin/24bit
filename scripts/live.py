@@ -3,6 +3,7 @@
 Run between 23:40 and 00:00 UTC (05:10 and 05:30 in India):
     python scripts/download_other.py
     python scripts/live.py              saves tomorrow's forecast in docs/live_log.csv
+    python scripts/live.py --options    saves the challenger's (first run scripts/download_options.py)
     python scripts/live.py --score      scores the saved forecasts whose day is over
 """
 
@@ -12,7 +13,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from btcvol import data, evaluate, experiments, models, sources, target
+from btcvol import data, evaluate, experiments, models, options, sources, target
 
 LOG_FILE = data.PROJECT_DIR / "docs" / "live_log.csv"
 
@@ -39,11 +40,19 @@ def check_sources(now):
     return dvol_until, oi_day
 
 
-def past_errors(days, setting, extra, tomorrow):
+def check_options(now):
+    """The challenger must have today's option prices. Otherwise it would only repeat the main model."""
+    table = pd.read_csv(options.DAILY_FILE, index_col="day", parse_dates=["day"])
+    if table.index[-1] != now.normalize():
+        raise SystemExit(f"Old option prices ({table.index[-1]:%Y-%m-%d}). "
+                         "Run python scripts/download_options.py first.")
+
+
+def past_errors(model, days, setting, extra, tomorrow):
     """Errors on the last 12 months, each forecast without having seen its month."""
     # The current month is not over, but its finished days can already be used.
     first = (tomorrow - pd.DateOffset(months=12)).strftime("%Y-%m")
-    past = evaluate.walk_forward(models.har, days, setting, 0, first,
+    past = evaluate.walk_forward(model, days, setting, 0, first,
                                  days.index[-1].strftime("%Y-%m"), extra)
     return (past["actual_log_vol"] - past["log_vol"]).iloc[-365:].to_numpy()
 
@@ -60,10 +69,14 @@ def save_forecast(config):
     if tomorrow - last_candle > pd.Timedelta(minutes=30) or np.isnan(today["last_hour_var"].iloc[-1]):
         raise SystemExit(f"The candles stop at {last_candle}, so the end of the day is missing.")
     dvol_until, oi_day = check_sources(now)
+    model = models.MODELS[config["model"]]
+    if config["model"] == "har_options":
+        check_options(now)
     log = pd.read_csv(LOG_FILE) if LOG_FILE.exists() else pd.DataFrame(columns=["day"])
-    if f"{tomorrow:%Y-%m-%d}" in set(log["day"]):
+    saved = set(log.loc[log["day"] == f"{tomorrow:%Y-%m-%d}", "version"]) if len(log) else set()
+    if saved & set(config["versions"]):
         raise SystemExit(f"A forecast for {tomorrow:%Y-%m-%d} is already saved. It is never changed.")
-    if experiments.git("status", "--porcelain", "src", "configs/live.yaml"):
+    if experiments.git("status", "--porcelain", "src", "scripts", "configs"):
         raise SystemExit("The model has uncommitted changes. Commit them, so the log says what was used.")
 
     days = sources.add_other(today)
@@ -71,8 +84,8 @@ def save_forecast(config):
     rows = []
     for version, setting in config["versions"].items():
         extra = [("hour", 12, noon)] if "every_hours" in setting else []
-        day, vol, variance, cutoffs = evaluate.forecast_tomorrow(models.har, days, setting, [0], extra)
-        outcomes = np.exp(np.log(vol) + past_errors(days, setting, extra, tomorrow))
+        day, vol, variance, cutoffs = evaluate.forecast_tomorrow(model, days, setting, [0], extra)
+        outcomes = np.exp(np.log(vol) + past_errors(model, days, setting, extra, tomorrow))
         rows.append({
             "day": f"{day:%Y-%m-%d}", "version": version, "saved_at_utc": f"{utc_now():%Y-%m-%d %H:%M:%S}",
             "forecast": round(vol, 5), "variance": float(f"{variance:.6g}"),
@@ -109,10 +122,13 @@ def score_log():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--score", action="store_true")
-    if parser.parse_args().score:
+    parser.add_argument("--options", action="store_true")
+    choice = parser.parse_args()
+    if choice.score:
         score_log()
     else:
-        save_forecast(yaml.safe_load((data.PROJECT_DIR / "configs" / "live.yaml").read_text()))
+        name = "live_options.yaml" if choice.options else "live.yaml"
+        save_forecast(yaml.safe_load((data.PROJECT_DIR / "configs" / name).read_text()))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,7 @@
+# The challenger of round 4: the frozen main model plus a small correction from option prices.
+# Designed before looking at any result (docs/rules.md, round 4). Not to be changed.
+name: live_options
+model: har_options
+versions:
+  options:
+    {window: 1095, average: vol, every_hours: 12, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}

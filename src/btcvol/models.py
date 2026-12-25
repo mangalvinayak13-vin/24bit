@@ -24,6 +24,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from threadpoolctl import threadpool_limits
 
 from btcvol.features import feature_columns
+from btcvol.options import clue_columns
 
 
 # ---------- helpers ----------
@@ -215,6 +216,20 @@ def har(days, train_days, forecast_days, setting, seed, extra=()):
     # Only the usual midnight days are returned, so the bias is measured on those alone.
     all_days = fit_days.append(forecast_days)
     return inputs.loc[all_days] @ weights + pattern.loc[all_days]
+
+
+def har_options(days, train_days, forecast_days, setting, seed, extra=()):
+    """HAR, then a small correction learned from option prices (docs/rules.md, round 4)."""
+    base = har(days, train_days, forecast_days, setting, seed, extra)
+    clues = clue_columns(days).shift(1).loc[base.index].dropna()
+    clues.insert(0, "constant", 1.0)
+    learn = clues.index.difference(forecast_days)
+    if len(learn) < 180:
+        return base
+    errors = (np.log(days["vol"]) - base).loc[learn]
+    weights = fit_line(clues.loc[learn].to_numpy(), errors.to_numpy(), np.ones(len(learn)), "squared", shrink=100)
+    # Days without clues get no correction.
+    return base + (clues @ weights).reindex(base.index).fillna(0.0)
 
 
 def usable_rows(table, inputs, first_day):
@@ -421,5 +436,5 @@ def lstm(days, train_days, forecast_days, setting, seed, extra=()):
     return pd.Series(forecast * spread + centre, index=all_days) + base.loc[all_days]
 
 
-MODELS = {"last_value": last_value, "ewma": ewma, "garch": garch, "har": har, "trees": trees,
+MODELS = {"last_value": last_value, "ewma": ewma, "garch": garch, "har": har, "har_options": har_options, "trees": trees,
           "lstm": lstm}

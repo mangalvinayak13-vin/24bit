@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 
+from btcvol import options
 from btcvol.data import COIN, DATA_DIR, PROJECT_DIR, fetch
 
 RAW_DIR = DATA_DIR / "raw_other"
@@ -199,7 +200,11 @@ def add_other(days, start_hour=0, coin=COIN):
         if path.exists():
             hourly = pd.read_csv(path, index_col="known_at", parse_dates=["known_at"])["close"]
             table[name] = hourly.reindex(day_ends, method="ffill", tolerance=pd.Timedelta(hours=23)).to_numpy()
-    return days.join(table.ffill(limit=10))
+    days = days.join(table.ffill(limit=10))
+    # The option clues are measured at the end of a UTC day, for Bitcoin only.
+    if coin == COIN and start_hour == 0 and options.DAILY_FILE.exists():
+        days = days.join(pd.read_csv(options.DAILY_FILE, index_col="day", parse_dates=["day"]))
+    return days
 
 
 def load_events():

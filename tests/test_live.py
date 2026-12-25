@@ -6,9 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from btcvol import data, sources
+from btcvol import data, options, sources
 
 sys.path.insert(0, str(data.PROJECT_DIR / "scripts"))
+import daily  # noqa: E402
 import live  # noqa: E402
 
 
@@ -46,3 +47,18 @@ def test_refuses_old_outside_data(monkeypatch, tmp_path):
     pd.DataFrame({"day": ["2024-01-09"], "open_interest": [1.0]}).to_csv(tmp_path / "daily.csv", index=False)
     with pytest.raises(SystemExit, match="Old data"):
         live.check_sources(now)
+
+
+def test_the_challenger_needs_todays_option_prices(monkeypatch, tmp_path):
+    monkeypatch.setattr(options, "DAILY_FILE", tmp_path / "options.csv")
+    pd.DataFrame({"day": ["2024-01-09", "2024-01-10"], "iv_near": 50.0}).to_csv(tmp_path / "options.csv", index=False)
+    live.check_options(pd.Timestamp("2024-01-10 23:50"))
+    with pytest.raises(SystemExit, match="Old option prices"):
+        live.check_options(pd.Timestamp("2024-01-11 23:50"))
+
+
+@pytest.mark.parametrize("now, expected", [("2024-01-10 23:39", False), ("2024-01-10 23:41", True),
+                                           ("2024-01-10 23:59", False), ("2024-01-11 04:00", False)])
+def test_the_daily_job_only_works_in_its_window(monkeypatch, now, expected):
+    monkeypatch.setattr(daily, "utc_now", lambda: pd.Timestamp(now))
+    assert daily.in_time() == expected
