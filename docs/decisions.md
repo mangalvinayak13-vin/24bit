@@ -302,3 +302,38 @@ It came first again, but the lead over round 1's LSTM is small here and could be
 **Live log.** The first forecast was planned for 25 December 2026. The laptop ran out of battery at
 01:52 and slept through the 20 minutes in which it must be saved, so that day has no forecast. It
 was not filled in afterwards, because that would not be a forecast.
+
+## Side study: an agent that tweaks the LSTM's weights
+
+An agent proposed a change to the weights, saw the 2022-2024 score, and proposed the next one. It used
+28 of its 30 tries, and never saw 2025. It named one final choice, which was then scored on 2025 once.
+
+**Its choice:** start the net slightly more willing to remember (forget-gate bias +0.5), train as
+usual, then make the trained net forget slightly faster (forget-gate bias -0.4).
+
+| | Untouched net | Tweaked | Change |
+|---|---|---|---|
+| 2022-2024, used to choose | 0.2883 | 0.2734 | -5.2% |
+| **2025, never seen by the agent** | **0.2358** | **0.2230** | **-5.4%, better for 5 of 5 seeds** |
+| 2022-2025 | 0.2751 | 0.2608 | -5.2%, 95% range of the change -0.030 to -0.003 |
+
+**Decision: keep it for the LSTM. The final model does not change,** because HAR scores 0.2271.
+
+- The likely reason: the trained net holds on to old shocks for too long.
+- Seven nearby tweaks gained 3.7% to 5.1% on 2022-2024, so it is not one lucky number.
+- It helps by softening a few very bad days. On more than half of the days it is slightly worse,
+  and one day (17 August 2023) gives about half of the 2022-2024 gain.
+- On 2025 alone the 95% range is -0.036 to +0.003, so one year is not enough to prove it.
+
+| Other tries (selection) | 2022-2024 |
+|---|---|
+| Before training: forget bias +1 (a well-known trick) | 0.2907 |
+| Before training: all weights x 0.5 | 0.2879 |
+| After training: output weights x 0.9 | 0.2791 |
+| After training: all weights x 0.95 | 0.2798 |
+| After training: input weights x 0.85 | 0.2782 |
+| After training: memory weights x 0.85 | 0.2908 |
+| After training: forget bias -0.3 | 0.2769 |
+| Both: forget bias +0.5, then -0.55 | 0.2735 |
+
+All 28 tries and their reasons are saved in `runs/weight_agent/tries.jsonl`.
