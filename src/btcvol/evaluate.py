@@ -205,23 +205,60 @@ def luck_check(baseline, ideas, block=20, repeats=2000, seed=0):
 
 # ---------- ranges and chances ----------
 
-def ranges_and_chances(forecasts, wild_from, max_days=365, min_days=180):
-    """An 80% range and the chance of a WILD day, from errors on earlier unseen months.
+def weighted_quantile(values, weights, share):
+    """The value below which `share` of the total weight lies."""
+    order = np.argsort(values)
+    below = np.cumsum(weights[order]) - weights[order] / 2
+    return np.interp(share, below / weights.sum(), values[order])
+
+
+def ranges_and_chances(forecasts, wild_from, method="monthly", max_days=365, min_days=180):
+    """An 80% range and the chance of a WILD day, from errors on earlier unseen days.
 
     forecasts: one row per day. wild_from: the volatility above which each day counts as WILD.
+    method:
+      monthly   errors up to the end of last month, all counting the same
+      daily     errors up to yesterday
+      recent    as daily, but an error 60 days old counts half
+      widen     as daily, and the range grows after each miss and shrinks a little after each hit
     """
-    error = forecasts["actual_log_vol"] - forecasts["log_vol"]
+    error = (forecasts["actual_log_vol"] - forecasts["log_vol"]).to_numpy()
     months = forecasts.index.to_period("M")
+    last_month_end = np.searchsorted(months, months)  # how many days came before each day's month
+    outside = 0.2  # the share of days that may fall outside. Only "widen" changes it
     rows = []
-    for month in months.unique():
-        past = error[months < month].to_numpy()[-max_days:]
-        if len(past) < min_days:
+    for t, day in enumerate(forecasts.index):
+        # Every method starts on the same day, so that all are scored on the same days.
+        if last_month_end[t] < min_days:
             continue
-        low, high = np.quantile(past, [0.1, 0.9])
-        for day, centre in forecasts.loc[months == month, "log_vol"].items():
-            rows.append({"day": day, "low": np.exp(centre + low), "high": np.exp(centre + high),
-                         "wild_chance": np.mean(centre + past > np.log(wild_from[day]))})
+        known = last_month_end[t] if method == "monthly" else t
+        past = error[max(0, known - max_days):known]
+        weights = np.ones(len(past))
+        if method == "recent":
+            weights = 0.5 ** (np.arange(len(past))[::-1] / 60)
+            low, high = weighted_quantile(past, weights, [outside / 2, 1 - outside / 2])
+        else:
+            low, high = np.quantile(past, [outside / 2, 1 - outside / 2])
+        centre = forecasts["log_vol"].iloc[t]
+        rows.append({"day": day, "low": np.exp(centre + low), "high": np.exp(centre + high),
+                     "wild_chance": np.average(centre + past > np.log(wild_from[day]), weights=weights)})
+        if method == "widen":
+            # A miss lowers the share allowed outside by 0.016, a hit raises it by 0.004. If 20% of
+            # days miss, the two cancel out. Day t's result is used from day t + 1 on.
+            missed = not low < error[t] < high
+            outside = float(np.clip(outside + 0.02 * (0.2 - missed), 0.01, 0.5))
     return pd.DataFrame(rows).set_index("day")
+
+
+def interval_score(actual, low, high, outside=0.2):
+    """Judges a range, in logs: its width plus a fine for each miss. Lower is better.
+
+    The fine is 2 / 0.2 = 10 times the distance by which the range was missed. It is set so that
+    neither a very wide nor a very narrow range can win by cheating.
+    """
+    actual, low, high = np.log(actual), np.log(low), np.log(high)
+    missed_by = (low - actual).clip(lower=0) + (actual - high).clip(lower=0)
+    return high - low + 2 / outside * missed_by
 
 
 # ---------- comparing two models ----------

@@ -138,3 +138,25 @@ def test_ranges_and_chances_are_honest_on_made_up_data():
     actual = np.exp(table["actual_log_vol"].loc[result.index])
     assert ((actual > result["low"]) & (actual < result["high"])).mean() == pytest.approx(0.8, abs=0.04)
     assert result["wild_chance"].mean() == pytest.approx((actual > np.exp(-3.5)).mean(), abs=0.04)
+
+
+@pytest.mark.parametrize("method", ["daily", "recent", "widen"])
+def test_range_methods_are_honest_and_never_look_ahead(method):
+    table = fake_forecasts(1500).assign(log_vol=-3.7)
+    wild_from = pd.Series(np.exp(-3.5), index=table.index)
+    result = evaluate.ranges_and_chances(table, wild_from, method)
+    actual = np.exp(table["actual_log_vol"].loc[result.index])
+    assert ((actual > result["low"]) & (actual < result["high"])).mean() == pytest.approx(0.8, abs=0.04)
+    # Spoil what happened from day 1000 on. The ranges up to and including day 1000 must not move.
+    spoiled = table.copy()
+    spoiled.iloc[1000:, spoiled.columns.get_loc("actual_log_vol")] += 3
+    other = evaluate.ranges_and_chances(spoiled, wild_from, method)
+    day = table.index[1000]
+    pd.testing.assert_frame_equal(result.loc[:day], other.loc[:day])
+    assert not result.loc[day:].equals(other.loc[day:])
+
+
+def test_interval_score():
+    one = lambda actual: evaluate.interval_score(pd.Series([np.exp(actual)]), pd.Series([np.exp(1.0)]), pd.Series([np.exp(2.0)]))[0]
+    assert one(1.5) == pytest.approx(1.0)
+    assert one(2.3) == pytest.approx(1.0 + 10 * 0.3)
