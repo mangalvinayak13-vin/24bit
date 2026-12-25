@@ -1,0 +1,18 @@
+# Round 2, step 5: HAR's 1, 7 and 30-day averages measured with different steps. Each one is
+# compared with the start (5-minute steps), and the best is kept if it passes the rule.
+name: har_interval
+model: har
+study: true
+fine: true
+start_after: har_information
+ideas:
+  - {name: 1-second steps, set: {measure: var_1s}}
+  - {name: 5-second steps, set: {measure: var_5s}}
+  - {name: 15-second steps, set: {measure: var_15s}}
+  - {name: 30-second steps, set: {measure: var_30s}}
+  - {name: 1-minute steps, set: {measure: var_1m}}
+  - {name: 15-minute steps, set: {measure: var_15m}}
+  - {name: 30-minute steps, set: {measure: var_30m}}
+  - {name: five sets of 5-minute steps, set: {measure: var_5m_averaged}}
+  - {name: corrected for price bounce, set: {measure: var_corrected}}
+  - {name: last hours with 1-minute steps, add: [last_hours_1m], remove: [last_hours]}

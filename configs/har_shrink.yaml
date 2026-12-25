@@ -1,0 +1,9 @@
+# Round 3, test 2: pull the weights towards zero. The three strengths compete.
+name: har_shrink
+model: har
+study: true
+start: {window: 1095, average: vol, every_hours: 12, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+ideas:
+  - {name: 10 made-up days, set: {every_hours: 12, shrink: 10}}
+  - {name: 100 made-up days, set: {every_hours: 12, shrink: 100}}
+  - {name: 1000 made-up days, set: {every_hours: 12, shrink: 1000}}

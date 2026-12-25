@@ -67,3 +67,70 @@ much the LSTM's lead moves. If the range includes zero, the lead could be luck.
 **The daily forecast.** `predict.py` trains the winner on all data, averages the 5 seeds and
 prints a label. The cut-offs split the training days into three equal groups. It prints the
 typical volatility (from the log forecast), not the higher bias-corrected one used for QLIKE.
+
+# Round 2: a better-informed HAR
+
+Round 1 asked which method is best. Round 2 asked what the best method was missing. The winner is
+still a straight-line fit. It can be written out by hand:
+
+    log(tomorrow's volatility) = a constant
+        + b1 x yesterday's level + b2 x last week's level + b3 x last month's level
+        + a small amount for each of the inputs below
+
+## The inputs that stayed
+
+- **Only the last 3 years.** Bitcoin in 2019 behaved differently from today, so old days mislead.
+- **Saturday and Sunday apart.** Sunday evening is livelier than Saturday, so one shared weekend
+  switch was too crude.
+- **The last hours.** Was the last hour, or the last 6 hours, wilder than the day as a whole? If
+  so, tomorrow probably starts wild.
+- **HARQ.** A day with a few giant moves is a poor measurement of its own volatility. HARQ tells
+  the model to trust such days less.
+- **Aggressive buying.** The share of trading started by buyers, and how one-sided it was.
+- **DVOL.** The volatility that options traders are paying for. It is a market's own forecast.
+- **Open interest.** How much money sits in open futures bets, and whether it is growing.
+
+## An example every 12 hours
+
+The model can only learn from past examples, and there is one a day. We also let it learn from
+windows that begin at noon. Every example still covers 24 hours, and the forecast is still for a
+full UTC day. This gives twice the examples, but they overlap, so not twice the information.
+
+## Why the straight line beats the neural net
+
+The net has about 6,300 numbers to learn and only 250 to 1,700 days to learn from (DVOL starts in
+2021), so it memorises. HAR has 17. Volatility also comes in calm and wild spells, which HAR's three averages describe
+well. Learning from 30 other coins first (pretraining), then from Bitcoin (fine-tuning), gave the net its
+best score, 0.247 against HAR's 0.227.
+
+## How we avoid fooling ourselves
+
+- **The keep rule.** An idea stays only if it lowers the error by 1% and helps in 3 of 4 years.
+- **Placebo test.** We fed in columns of random numbers. About 1 in 70 passed the rule by luck.
+- **Luck check.** If you try 100 useless ideas, the best will look good. We shuffle blocks of days
+  to see how large a "best gain" luck alone would give, and compare ours with that.
+- **Choosing with earlier years only.** We repeat the choosing as if it were 2022, 2023 and 2024,
+  and test each choice on the year after. This shows how much of the gain is hindsight.
+- **Published in time.** A number counts only from the moment it was public. Open interest comes out
+  7 hours after the day ends, so we use the day before's.
+- **Another coin.** The finished recipe was run on Ethereum without tuning. If round 2 had only
+  found lucky patterns in Bitcoin's past, they should fail there. It still beat round 1's HAR.
+- **2026 is used up.** Round 1 looked at it, and the Saturday/Sunday idea came from it. Round 2's
+  2026 score is reported, but is not a clean test. The live log is.
+
+## The range and the chance of a WILD day
+
+We look at how wrong past forecasts were and add those errors to tomorrow's forecast. This gives
+many possible outcomes. The middle 80% is the range. The share above the WILD line is the chance.
+
+## The options challenger
+
+Option prices show what traders expect. Three clues are read just before the day begins: is the market more
+nervous about the next days than about the next month, about the next weeks than the next months, and how
+much dearer is insurance against a fall than against a rise? A small straight line turns them into a
+correction of HAR's forecast. It runs next to the main model, and the live log will decide between them.
+
+## The live log
+
+`live.py` runs in the last 20 minutes of the UTC day and adds a line to `docs/live_log.csv`. It
+never changes a line, and it refuses to save once the day has begun. This test cannot be cheated.

@@ -1,0 +1,14 @@
+# Round 2, step 1: the same ideas for the LSTM, starting from its round 1 winner.
+name: lstm_ideas
+model: lstm
+seeds: [0, 1, 2, 3, 4]
+start: {hidden: 32, lr: 0.003, epochs: 40, features: [weekend, negative_return]}
+ideas:
+  - {name: Saturday and Sunday apart, add: [sat_sun], remove: [weekend]}
+  - {name: US holidays, add: [holiday]}
+  - {name: up and down moves apart, add: [up_down]}
+  - {name: jumps, add: [jump]}
+  - {name: last hours of the day, add: [last_hours]}
+  - {name: HARQ, add: [harq]}
+  - {name: number of trades, add: [trades]}
+  - {name: share of aggressive buying, add: [buy_share]}

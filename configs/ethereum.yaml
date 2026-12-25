@@ -1,0 +1,20 @@
+# Round 3, test 1: the round 2 recipe on Ethereum, which was never scored before. Nothing is tuned.
+name: ethereum
+coin: ETHUSDT
+first_month: 2023-01   # free open interest starts in December 2021, and the model must learn from it first
+last_month: 2025-12
+
+models:
+  last_value:
+    settings:
+      - {}
+  har:              # round 2, round 2 once a day, round 1, DVOL alone
+    settings:
+      - {window: 1095, average: vol, every_hours: 12, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: 1095, average: vol, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+      - {window: null, average: vol, features: [weekend, daily_return, negative_return, volume]}
+      - {window: 1095, average: vol, only_features: true, features: [dvol]}
+  lstm:             # round 1
+    seeds: [0, 1, 2, 3, 4]
+    settings:
+      - {hidden: 32, lr: 0.003, epochs: 40, features: [weekend, negative_return]}

@@ -1,0 +1,12 @@
+# Round 2, step 2: information from outside the Bitcoin price, for HAR. Run twice: the first run
+# used open interest before it was really published, so only the second run counts.
+name: har_information
+model: har
+start: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share]}
+ideas:
+  - {name: DVOL, add: [dvol]}
+  - {name: funding rate, add: [funding]}
+  - {name: open interest, add: [open_interest]}
+  - {name: US inflation and rate dates, add: [news]}
+  - {name: VIX, add: [vix]}
+  - {name: US dollar, add: [dollar]}

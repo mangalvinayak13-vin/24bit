@@ -7,7 +7,7 @@ name = "btcvol"
 version = "0.1.0"
 description = "24bit: forecasts tomorrow's Bitcoin volatility"
 requires-python = ">=3.10"
-dependencies = ["numpy", "pandas", "scipy", "pyyaml", "matplotlib", "torch"]
+dependencies = ["numpy", "pandas", "scipy", "scikit-learn", "pyyaml", "matplotlib", "torch"]
 
 [project.optional-dependencies]
 dev = ["pytest"]

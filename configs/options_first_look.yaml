@@ -1,0 +1,12 @@
+# Round 4: a first look at the challenger. It decides nothing. 180 days of clues are needed first.
+name: options_first_look
+first_month: 2025-06
+last_month: 2025-12
+
+models:
+  har:
+    settings:
+      - {window: 1095, average: vol, every_hours: 12, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+  har_options:
+    settings:
+      - {window: 1095, average: vol, every_hours: 12, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}

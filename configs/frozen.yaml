@@ -1,0 +1,9 @@
+# Round 2: the finished model on the years used for choosing. Same model as configs/live.yaml.
+name: frozen
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  har:
+    settings:
+      - {window: 1095, average: vol, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}

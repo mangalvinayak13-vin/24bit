@@ -1,0 +1,9 @@
+# Round 2, step 3: does history from August 2017 help HAR? Without DVOL and open interest, because
+# those only exist from 2021 and 2020, so with them the extra years could not be used.
+name: har_2017
+model: har
+first_day: "2017-08-01"
+start: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share]}
+ideas:
+  - {name: all history from August 2017, set: {window: null}}
+  - {name: same but fading over 2 years, set: {window: null, half_life: 730}}

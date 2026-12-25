@@ -29,7 +29,7 @@ def test_gap_is_reported_and_not_filled():
 
 
 def test_locked_period_is_hidden_by_default(tmp_path, monkeypatch):
-    monkeypatch.setattr(data, "CLEAN_FILE", tmp_path / "candles.csv.gz")
-    make_candles(["2025-12-31 23:55", "2026-01-01 00:00"]).to_csv(data.CLEAN_FILE, index=False)
+    monkeypatch.setattr(data, "DATA_DIR", tmp_path)
+    make_candles(["2025-12-31 23:55", "2026-01-01 00:00"]).to_csv(data.clean_file(), index=False)
     assert len(data.load_candles()) == 1
     assert len(data.load_candles(include_locked=True)) == 2

@@ -1,0 +1,12 @@
+# Round 2, step 6: which saved results the final checks look at.
+candidate: har_more_data          # where the list of ideas ended. "remove" starts from here
+frozen_run: frozen_12h            # the finished model, after "remove". The other checks judge this
+# Everything HAR tried, in order. Used to repeat the choice with earlier years only.
+settings_run: har_settings
+idea_lists: [har_ideas, har_fading, har_information, har_more_data]
+# Every round 2 run, for the correction for the number of ideas.
+round_2_runs: [har_settings, har_ideas, har_fading, har_information, har_more_data, har_2017, har_interval,
+               trees, lstm_ideas, lstm_information, lstm_more_data, lstm_2017, lstm_settings, lstm_settings_fixed, lstm_loss, lstm_intervals,
+               frozen, frozen_12h]
+# Other models to average with ours.
+mix_with: [lstm_more_data, lstm_2017, lstm_settings_fixed, trees]

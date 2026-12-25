@@ -1,0 +1,10 @@
+# Round 3, idea 7: the LSTM of test 3 starts from the final HAR and learns only its errors.
+name: lstm_corrects_har
+first_month: 2022-01
+last_month: 2025-12
+
+models:
+  lstm:
+    seeds: [0, 1, 2, 3, 4]
+    settings:
+      - {hidden: 32, lr: 0.003, epochs: 5, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share, dvol, open_interest], on_har: {window: 1095, average: vol, every_hours: 12, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}}

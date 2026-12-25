@@ -1,0 +1,7 @@
+# Round 2, step 1: a fading memory of the last hours, next to or in place of the last-hours inputs.
+name: har_fading
+model: har
+start: {window: 1095, average: vol, features: [daily_return, negative_return, volume, sat_sun, last_hours, harq, buy_share]}
+ideas:
+  - {name: fading memory as well, add: [fading]}
+  - {name: fading memory instead, add: [fading], remove: [last_hours]}

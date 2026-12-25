@@ -84,3 +84,377 @@ before each month.
 
 - CALM and WILD were mixed up on under 1% of days in 2026.
 - **Weak spot:** the LSTM caught 64% of WILD days in 2026, but only 38% in 2022-2025.
+
+---
+
+# Round 2
+
+All scores are QLIKE on the same 1,459 days of 2022-2025. Lower is better. An idea is kept only if
+it improves QLIKE by at least 1% and helps in 3 of 4 years, or for 4 of 5 seeds (`docs/rules.md`).
+
+## Step 1: a stronger HAR
+
+**Settings (24 tried):** learning from only the last 3 years is best, 0.2899 to 0.2818. Old
+Bitcoin behaves differently from today's.
+
+| Idea | HAR before -> after | Years better | Decision |
+|---|---|---|---|
+| Saturday and Sunday apart | 0.2818 -> 0.2671 | 4 of 4 | **keep** |
+| weekday-adjusted volatility | 0.2671 -> 0.2649 | 3 | drop, under 1% |
+| US holidays | 0.2671 -> 0.2662 | 3 | drop, under 1% |
+| up and down moves apart | 0.2671 -> 0.2695 | 0 | drop |
+| jumps | 0.2671 -> 0.2652 | 2 | drop |
+| last hours of the day | 0.2671 -> 0.2458 | 4 | **keep** |
+| HARQ | 0.2458 -> 0.2429 | 3 | **keep** |
+| number of trades | 0.2429 -> 0.2434 | 1 | drop |
+| share of aggressive buying | 0.2429 -> 0.2398 | 3 | **keep** |
+| 90-day memory | 0.2398 -> 0.2396 | 2 | drop |
+| fit on QLIKE directly | 0.2398 -> 0.2411 | 1 | drop |
+| fading memory, next to the last hours | 0.2398 -> 0.2401 | 1 | drop |
+| fading memory, in place of them | 0.2398 -> 0.2431 | 1 | drop |
+
+**Placebo:** 400 columns of random numbers went through the same rule. 4 of 200 unrelated and 2 of
+200 slow-moving ones passed, and the luckiest "gained" 2.7%. So gains of 5% and 8% are not luck of
+this kind, but a gain of 1-2% on its own could be.
+
+## Step 2: information from outside
+
+| Idea | HAR before -> after | Years better | Decision |
+|---|---|---|---|
+| DVOL (options market) | 0.2398 -> 0.2317 | 3 of 4 | **keep** |
+| funding rate | 0.2317 -> 0.2315 | 2 | drop |
+| open interest | 0.2317 -> 0.2290 | 4 | **keep** |
+| US inflation and rate dates | 0.2290 -> 0.2283 | 2 | drop |
+| VIX | 0.2290 -> 0.2298 | 2 | drop |
+| US dollar | 0.2290 -> 0.2286 | 2 | drop |
+
+- **Open interest was tested three times, and only the last counts.** First we used the same day's
+  value, but its file is published 7 hours after the day ends, so a real forecast could not have
+  had it (0.2257). Then we used it one day late (0.2282). Then the code review found that many of
+  Binance's files are not in time order, so we often picked the wrong reading. Fixed: 0.2290.
+- The US statistics office blocks automated downloads, so inflation dates come from the St. Louis
+  Fed's archive. The Fed's own site blocks Python, so its planned meeting dates are kept in
+  `configs/us_rate_dates.txt`.
+
+## Step 3: more to learn from
+
+| Idea | HAR | Decision |
+|---|---|---|
+| history from August 2017 | 0.2395 -> 0.2529 | drop |
+| the same, fading over 2 years | 0.2395 -> 0.2454 | drop |
+| five other coins as well | 0.2290 -> 0.2437 | drop, worse in all 4 years |
+
+**Shorter training intervals.** Every example still forecasts the next 24 hours. Only its starting
+time changes. "Same steps" is the once-a-day LSTM with the same amount of training.
+
+| Example every | Examples a year | HAR | LSTM | LSTM once a day, same steps |
+|---|---|---|---|---|
+| 24 hours | 365 | 0.2290 | 0.2783 | |
+| 12 hours | 730 | **0.2259, keep** | 0.3125 | 0.3677 |
+| 6 hours | 1,460 | 0.2247, drop | 0.4114 | 0.5868 |
+| 3 hours | 2,920 | 0.2261, drop | 0.5687 | 0.6556 |
+| 1 hour | 8,760 | 0.2262, drop | 0.6058 | 0.5721 |
+
+- 6, 3 and 1 hours are compared with 12 hours, because that was kept.
+- The examples overlap. Two that start 1 hour apart share 23 of their 24 hours, so 24 times the
+  examples is not 24 times the information. HAR gains almost nothing after 12 hours.
+- For the LSTM every shorter interval is much worse. From 12 to 3 hours, new examples hurt less
+  than the same amount of extra training on the old ones. At 1 hour even that is gone. Both ways
+  the net trains too long and memorises.
+
+## Step 4: other models
+
+- **Boosted trees (30 settings):** 0.2556 on their own. When they start from HAR's forecast, the
+  more they learn the worse it gets. The best (0.2311) is worse than HAR alone (0.2290). Drop.
+- **Bias from earlier unseen months:** HAR 0.2282 -> 0.2315, trees and the round 1 LSTM also worse.
+  Drop. (Measured before the open interest fix.)
+- **The LSTM:** see below.
+
+### The LSTM
+
+**New inputs, one at a time** (start 0.2780). All dropped, and most made it clearly worse:
+
+| Input | Change | | Input | Change |
+|---|---|---|---|---|
+| Saturday/Sunday | +3.3% | | aggressive buying | +9.2% |
+| holidays | +4.8% | | DVOL | +15.0% |
+| up/down moves | +2.7% | | funding rate | -0.9% |
+| jumps | +4.1% | | open interest | +13.5% |
+| last hours | +10.9% | | inflation/rate dates | +9.8% |
+| HARQ | +6.8% | | VIX | +7.1% |
+| trades | +4.1% | | US dollar | +6.1% |
+
+With 40 rounds of training, each extra input gives the net more to memorise.
+
+**Other changes:**
+
+| Idea | QLIKE | Decision |
+|---|---|---|
+| only the last 3 years | 0.2780 -> 0.2751 | keep |
+| five other coins | 0.2751 -> 0.3376 | drop |
+| history from 2017 | 0.2751 -> 0.2717 | passed the rule, but see below |
+| trained on QLIKE | 0.2751 -> 0.2932 | drop |
+| trained on QLIKE for half as long | 0.2751 -> 0.2764 | drop |
+
+- The 2017 history is not a real gain. The net still learns from 3 years. The old days only
+  change the average used to scale the inputs, and almost all of the gain comes from one
+  quarter, with the crash of August 2023.
+
+**Tuning (30 settings):** best alone 0.2523, with all the inputs and only 5 rounds of training.
+More than 40 rounds always hurt (80 rounds: 0.3651). A small net that starts from HAR's forecast
+and learns only its mistakes reached 0.2276, against 0.2290 for the HAR it started from. That is
+under 1%, and no better than the final HAR (0.2271). Drop.
+
+The first tuning run had loaded its data before the open interest fix, so the 18 settings that
+use it were run again. The numbers above are from the second run.
+
+**Weights tweaked by an agent** (28 tries, branch `round2-9-weight-agent`): 0.2751 -> 0.2608, and
+0.2358 -> 0.2230 on 2025, which it had not seen. Better, but still behind HAR.
+
+**Averages of the final HAR and another model** (0.2271 alone):
+
+| Averaged with | QLIKE | Decision |
+|---|---|---|
+| LSTM, last 3 years | 0.2394 | drop |
+| LSTM, history from 2017 | 0.2384 | drop |
+| LSTM that corrects HAR | 0.2255 (-0.7%) | drop, under 1% |
+| boosted trees | 0.2276 | drop |
+
+## Step 5: the interval study
+
+HAR's 1, 7 and 30-day averages measured with other step sizes. What is forecast stays the same.
+
+| Step | QLIKE | | Step | QLIKE |
+|---|---|---|---|---|
+| 1 second | 0.2380 | | **5 minutes** | **0.2290** |
+| 5 seconds | 0.2331 | | 15 minutes | 0.2274 |
+| 15 seconds | 0.2322 | | 30 minutes | 0.2288 |
+| 30 seconds | 0.2336 | | five sets of 5 minutes | 0.2294 |
+| 1 minute | 0.2323 | | corrected for price bounce | 0.2294 |
+
+Nothing passed. Very short steps are worse, because prices bounce between the buying and selling
+price and that looks like movement. Measuring the last hours with 1-minute steps gave 0.2275, under
+the 1% limit. 8 GB of data confirmed that the plain 5-minute choice was fine.
+
+## Step 6: final checks
+
+- **Removing parts:** volume, daily return and negative return, all from round 1, are no longer
+  needed. Six inputs are left next to the three averages: Saturday/Sunday, last hours, HARQ, share
+  of aggressive buying, DVOL and open interest.
+- **Which version:** once a day 0.2296, every 12 hours 0.2271 (-1.1%, 4 of 4 years). By the rule the
+  12-hour version wins. But the 95% range of the difference is -0.0064 to +0.0008, so it could be
+  luck. Both are in the live log.
+- **Against rivals:**
+
+| Rival | Its QLIKE | Ours minus it | 95% range |
+|---|---|---|---|
+| Round 1 HAR + 4 features | 0.2899 | -0.0628 | -0.1002 to -0.0392 |
+| Round 1 LSTM + 2 features | 0.2780 | -0.0509 | -0.0998 to -0.0218 |
+| DVOL alone | 0.4006 | -0.1734 | -0.2257 to -0.1320 |
+| DVOL + weekend switches | 0.3246 | -0.0974 | -0.1367 to -0.0638 |
+
+- **Choosing with earlier years only:** on 2023-2025 this gives 0.2485. With hindsight it is 0.2346,
+  and round 1's HAR gets 0.3029. So about 80% of the gain is real and 20% was hindsight.
+- **Correction for the number of ideas:** 179 forecasts were tried in round 2. How often would luck
+  alone make the best of so many look this good?
+
+| Test | Against round 1 HAR | Against round 1 LSTM |
+|---|---|---|
+| Planned test, 170 forecasts | 1.8% | 4.8% |
+| Planned test, with the 9 short-interval LSTMs added | 28% | 36% |
+| Each gain divided by its own uncertainty, all 179 | under 0.1% | 4.1% |
+
+  The planned test compares raw gains. The nine short-interval LSTMs are so bad and so jumpy that
+  they alone decide what "luck" can reach. The last row is the known repair for this (Hansen, 2005),
+  and it hardly changes when the bad models are added. We added it only after seeing the planned test
+  go wrong, so all three rows are shown. The lead over HAR is solid. The lead over the LSTM only
+  just passes the usual 5% limit.
+- **The last steps are the least certain.** Taken alone, the 95% ranges for HARQ, aggressive buying,
+  open interest and the 12-hour examples all include zero. Weekends, last hours and DVOL do not.
+- **Ranges and chances:** the 80% range held on 79.0% of unseen days (70% in 2022, a wild year, and
+  79-84% after). When the model said 82% chance of a WILD day, it happened 89% of the time.
+- **Code review:** a separate reviewer rebuilt the model from the rules without our code and got the
+  same score. No leak was found. Changing prices, DVOL and open interest after midnight changes
+  no forecast for that day. It found the open interest mistake above, and that the live script
+  could use old data without a warning. Both are fixed and tested.
+- **What cannot be forecast:** about 1% of the days, such as 17 August 2023 and 10 October 2025,
+  make up about a third of the total error. They were sudden shocks.
+- **Leak test on the final model:** we changed every price, DVOL and open interest value from a day
+  onwards. Forecasts up to and including that day did not change at all.
+
+## The final model
+
+HAR on the last 3 years, with an example every 12 hours and six inputs: Saturday/Sunday, last
+hours, HARQ, aggressive buying, DVOL and open interest. **QLIKE 0.2271 on 2022-2025.**
+
+**2026, marked "seen before".** Run once, after the model was frozen. Round 1 was tested on 2026 and
+the Saturday/Sunday idea came from looking at it, so this is not a clean test.
+
+| 2026, 357 days | QLIKE | Ours minus it | 95% range |
+|---|---|---|---|
+| **Round 2 HAR** | **0.174** | | |
+| Round 1 LSTM | 0.180 | -0.006 | -0.025 to +0.015 |
+| Round 1 HAR + 4 features | 0.206 | -0.032 | -0.067 to +0.011 |
+| Last value | 0.351 | -0.177 | -0.224 to -0.116 |
+
+It came first again, but the lead over round 1's LSTM is small here and could be luck.
+
+**Live log.** The first forecast was planned for 25 December 2026. The laptop ran out of battery at
+01:52 and slept through the 20 minutes in which it must be saved, so that day has no forecast. It
+was not filled in afterwards, because that would not be a forecast.
+
+---
+
+# Round 3
+
+Rules written first (`docs/rules.md`). Bitcoin's 2026 was not used.
+
+## Test 1: the same recipe on Ethereum (`configs/ethereum.yaml`)
+
+Ethereum was never scored before, and nothing was tuned on it. 2023-2025, 1,094 days.
+
+| Method | QLIKE | Round 2 minus it | 95% range |
+|---|---|---|---|
+| **Round 2 HAR** | **0.2436** | | |
+| Round 2 HAR, once a day | 0.2463 | -0.0027 | -0.0053 to -0.0005 |
+| Round 1 HAR + 4 features | 0.2703 | -0.0267 | -0.0418 to -0.0078 |
+| Round 1 LSTM + 2 features | 0.2938 | -0.0502 | -0.1381 to +0.0029 |
+| DVOL alone | 0.3482 | -0.1046 | -0.1437 to -0.0663 |
+| Last value | 0.3766 | -0.1330 | -0.1639 to -0.0955 |
+
+- **Half a pass.** It has the lowest error, and its lead over round 1's HAR is outside luck, in all
+  three years. Its lead over the LSTM just touches zero, so by our rule that part could be luck.
+- **One day matters a lot.** On 17 August 2023 the LSTM scored 98 and ours 56. This day alone makes
+  about a fifth of our whole error. Without it (looked at afterwards) the lead over the LSTM is
+  -0.011, range -0.025 to +0.006. Ours was closer on 60% of the days.
+- **The gain is smaller than on Bitcoin:** 10% below round 1's HAR here, 22% there. Bitcoin's
+  2022-2025 was used for choosing, so that is what we should expect.
+- The 12-hour version beats the once-a-day version here too, but only by about 1%.
+- Ethereum and Bitcoin move together, so this is a second look, not a fully independent one.
+- **Leak test:** changing every Ethereum input from 5 August 2024 on changed no forecast up to that day.
+
+## Test 2: a few ideas on Bitcoin (6 of at most 20 used)
+
+| Idea | QLIKE, from 0.2271 | Better in | Verdict |
+|---|---|---|---|
+| Smaller weights, 10 made-up days | 0.2275 (+0.1%) | 1 of 4 years | drop |
+| Smaller weights, 100 made-up days | 0.2317 (+2.0%) | 0 of 4 | drop |
+| Smaller weights, 1000 made-up days | 0.2615 (+15.1%) | 0 of 4 | drop |
+| Average of 2, 3 and 4 years | 0.2284 (+0.5%) | 0 of 4 | drop |
+| Change in DVOL | 0.2254 (-0.8%) | 2 of 4 | drop |
+| Ethereum's DVOL compared with Bitcoin's | 0.2290 (+0.8%) | 0 of 4 | drop |
+
+- HAR's weights are already well measured: it has about 15 numbers and 2,000 examples. Holding them
+  back only throws information away. That cure is for models that memorise, which HAR does not.
+- **Not tested:** short-term against long-term expected volatility, and the price of protection against a
+  crash. Free option trades start on 21 November 2024, too late for a four-year test.
+- **The final model does not change.**
+
+## Test 3: a fairer chance for the LSTM (`configs/lstm_fairer.yaml`)
+
+Start: the best LSTM of round 2, 0.2523. Average of 5 seeds.
+
+| Idea | QLIKE | Better for | Verdict |
+|---|---|---|---|
+| Stop in time | 0.2546 (+0.9%) | 3 of 5 seeds | drop |
+| Dropout | 0.2662 (+5.5%) | 0 of 5 | drop |
+| Weight decay | 0.2581 (+2.3%) | 0 of 5 | drop |
+| HAR's averages as inputs | 0.2557 (+1.3%) | 2 of 5 | drop |
+| The weight agent's tweak | 0.2505 (-0.7%) | 4 of 5 | drop, under 1% |
+| Average of 5 nets | 0.2504 (-0.8%) | 3 of 5 | drop |
+
+- The start already trains for only 5 rounds, which is itself a strong brake on memorising. More
+  brakes on top make the net too stiff.
+- The weight agent's tweak gained 5% on the net that trains for 40 rounds, but under 1% here. It
+  repaired the damage of training too long, and this net has less of it.
+- Averaging 5 nets makes the score far steadier (spread between seeds 0.002, was 0.009) but hardly lower.
+
+## Test 4: learning from 30 coins (`configs/lstm_30_coins.yaml`)
+
+| Idea | QLIKE, from 0.2523 | Better for | Verdict |
+|---|---|---|---|
+| 30 coins, then Bitcoin alone | **0.2466 (-2.3%)** | 4 of 5 seeds | **keep, for the LSTM** |
+| 30 coins, never Bitcoin alone | 0.2645 (+4.8%) | 0 of 5 | drop |
+
+- This is the best LSTM so far. Other coins teach it how volatility behaves in general, and the last
+  rounds on Bitcoin teach it what is special about Bitcoin. Both halves are needed.
+- **Leak test:** changing every price and DVOL value of all 31 coins from 5 August 2024 on changed no
+  forecast up to that day.
+- In round 2, mixing five coins in without that second step made it much worse (0.3376).
+
+## Does any LSTM beat HAR? (`scripts/lstm_verdict.py`)
+
+| Against the final HAR, 0.2271 | QLIKE | Seeds better | Years better | 95% range of the difference |
+|---|---|---|---|---|
+| Best LSTM of round 2 | 0.2523 (+11.1%) | 0 of 5 | 1 of 4 | +0.006 to +0.048 |
+| 30 coins, then Bitcoin alone | 0.2466 (+8.6%) | 0 of 5 | 1 of 4 | -0.007 to +0.058 |
+| LSTM that corrects HAR | 0.2282 (+0.5%) | 1 of 5 | 2 of 4 | -0.007 to +0.011 |
+| Average of HAR and the 30-coin LSTM | 0.2291 (+0.9%) | 1 of 5 | 3 of 4 | -0.010 to +0.019 |
+
+**No. The final model stays HAR.** No LSTM passed, so none was tried on Ethereum.
+
+## Test 5: better ranges (`scripts/better_ranges.py`)
+
+| Errors used | Held (goal 80%) | 2022 | 2023 | 2024 | 2025 | Score | Verdict |
+|---|---|---|---|---|---|---|---|
+| Up to last month (round 2) | 79.0% | 70% | 79% | 84% | 79% | 1.043 | |
+| Up to yesterday | 79.4% | 71% | 80% | 83% | 79% | 1.039 | drop |
+| **Up to yesterday, recent ones count more** | 79.6% | 75% | 80% | 82% | 80% | **1.036** | **keep** |
+| Wider after misses | 80.0% | 76% | 83% | 80% | 80% | 1.043 | passes, but a worse score |
+
+- 2022 is July to December only, because 180 earlier days are needed first.
+- **Checked on Ethereum afterwards** (not in the rules): no gain there. The old method already held 78-81%
+  every year, and the kept one scores 0.7% worse. Its use is in wild times such as 2022, so the
+  gain is real but small.
+- The live log keeps the old ranges, because the live model is frozen. `ranges_and_chances(...,
+  method="recent")` gives the new ones.
+
+## Round 3 in one line (before test 6)
+19 of at most 20 ideas used. Two were kept, one for the LSTM and one for the ranges. The final forecast is still
+round 2's HAR.
+
+## Test 6: jumps, done properly (`configs/har_jumps.yaml`, `configs/lstm_jumps.yaml`)
+
+The idea comes from option models with Merton jumps. Three more ideas, so round 3 tried 22 in all.
+
+| Idea | HAR, from 0.2271 | LSTM with 30 coins, from 0.2466 |
+|---|---|---|
+| Smooth part and jump part apart | 0.2279 (+0.3%), 3 of 4 years: drop | **0.2406 (-2.4%), 4 of 5 seeds: passes** |
+| Merton's three numbers | 0.2288 (+0.7%), 1 of 4 years: drop | 0.2475 (+0.3%), 3 of 5 seeds: drop |
+| Jumps breed jumps | 0.2285 (+0.6%), 1 of 4 years: drop | 0.2513 (+1.9%), 1 of 5 seeds: drop |
+
+- Bitcoin has about one jump a day by our definition (5 times the usual 5-minute move).
+- **HAR already knew.** HARQ, kept in round 2, trusts a day less when a few huge returns made its volatility.
+  Its measure moves closely with the jump part (correlation 0.67). None of the jump numbers says much
+  about HAR's remaining errors (all correlations within 0.08 of zero).
+- **The LSTM's gain is one day.** On 17 August 2023 its score fell from 51 to 35. Without that day, jumps
+  make it worse: 0.2115 -> 0.2169. The 95% range of the change is -0.032 to +0.011. It passed the
+  rule, but we do not count it as a real gain.
+- Even with that day it loses to HAR: 0.2406 against 0.2271, better for 0 of 5 seeds.
+- **Why jumps help option models and not this one:** an option price depends on how likely a huge move is,
+  so a model without jumps gets the prices of far-away options wrong. We forecast the size of a whole
+  day's movement, and today's jumps say little about when tomorrow's will come.
+- HAR did not pass, so nothing was tried on Ethereum. **The final model does not change.**
+
+---
+
+# Round 4
+
+## A forecast every day by itself
+`scripts/install_daily.py` makes the Mac run `scripts/daily.py` at 05:12 in India. It saves three forecasts:
+`main`, `once_a_day` and `options`. It runs in its own checkout of the project, on the branch `live`, and
+commits only the log. So the date of each forecast can be checked in the git history.
+
+## The options challenger (`src/btcvol/options.py`)
+The rules were written before any options data was looked at. The history is free from 21 November 2024.
+
+| First look, June to December 2025, 214 days | QLIKE | RMSE |
+|---|---|---|
+| Final HAR | 0.2102 | 0.2586 |
+| With option prices | 0.2115 | 0.2565 |
+
+- A tie: the difference is +0.001, 95% range -0.005 to +0.010, better on 53% of the days and in 3 of 7 months.
+- This look decides nothing, as written in the rules. The challenger was not redesigned after it.
+- Seven months cannot settle a difference this small. The verdict comes after 180 live days.
+- **Leak test:** changing every price, DVOL, open interest and option clue from 10 September 2025 on changed no
+  forecast up to that day.

@@ -8,12 +8,12 @@ import pandas as pd
 from btcvol import data, target
 
 yesterday = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize() - pd.Timedelta(days=1)
-print(f"Downloading BTCUSDT 5-minute candles, {data.FIRST_DAY} to {yesterday:%Y-%m-%d} ...")
+print(f"Downloading {data.COIN} 5-minute candles, {data.OLDEST_DAY} to {yesterday:%Y-%m-%d} ...")
 not_available = data.download_all(yesterday)
 removed = data.build_clean_file()
 
 # The locked period is included here only to count candles, never to look at volatility.
-candles = data.load_candles(include_locked=True)
+candles = data.load_candles(include_locked=True, first_day=data.OLDEST_DAY)
 gaps = data.find_gaps(candles)
 days = target.daily_table(candles)
 dropped = days.index[days["vol"].isna()]
