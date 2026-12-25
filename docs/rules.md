@@ -272,3 +272,34 @@ jumps. It gave -0.7%, and helped in 2 of 4 years: dropped.
   Bitcoin, 0.2466). The usual keep rule applies.
 - Because so many ideas were already tried on these years, a HAR idea that passes must **also** improve
   the same HAR on Ethereum, 2023-2025. Otherwise it is recorded as luck.
+
+---
+
+# Round 4 rules, written before any options data was looked at
+
+## The live log
+`scripts/daily.py` saves a forecast every day at 05:12 in India. The two frozen versions in
+`configs/live.yaml` do not change. A missed day stays empty.
+
+## A challenger that also reads option prices
+Deribit gives away every Bitcoin option trade since 21 November 2024. Two years are too few to choose
+a model with our 4-year rule, and 2026 may not be used for choosing. So there is **one** challenger, designed
+here, before looking at any result, and judged only on new live days.
+
+- **Which trades:** those in the 3 hours that end at 23:40 UTC, 20 minutes before the day begins.
+- **Three clues,** each a middle value (median) of at least 5 trades:
+  1. *near:* expected volatility from options that end in 12 hours to 3.5 days, compared with DVOL (30 days)
+  2. *term:* options that end in 4 to 14 days compared with those that end in 45 to 200 days. Both use prices close
+     to today's (within half a standard deviation)
+  3. *crash:* how much dearer insurance against a fall is than against a rise: puts minus calls, 0.5 to 1.5
+     standard deviations away, ending in 4 to 45 days, divided by the expected volatility of the options
+     close to today's price
+- **The model:** first the final HAR, unchanged. Then a straight line from the three clues to HAR's errors,
+  fitted on the days that have clues, with 100 made-up days that say "no correction" (ridge). A missing
+  clue repeats its last value for up to 3 days. After that, or with fewer than 180 days of clues, there is
+  no correction.
+- **A first look** at June to December 2025 is reported, but decides nothing. If it looks bad the
+  challenger still runs live, and it will not be redesigned.
+- **The verdict** comes once, after 180 live days that both have saved. The challenger replaces the
+  main version only if its QLIKE is at least 1% lower and it is better in at least 4 of the 6 blocks of 30 days.
+  The 95% range is reported too.
