@@ -174,3 +174,41 @@ runs count.
 ## Added on 25 December, after the results
 - **Number of ideas:** the planned test breaks when some ideas are terrible, so we also divide each
   gain by its own uncertainty. This was added after seeing the problem. Both results are reported.
+
+---
+
+# Round 3 rules, written before any round 3 test
+
+Round 2 tried about 180 forecasts on 2022-2025. One more small win there would prove little. So
+round 3 first looks for new evidence, and then tries only a few ideas.
+
+## What stays the same
+The target, the scores, walk-forward by month, the keep rule (at least 1% lower QLIKE, and better in
+at least 3 of 4 years), and what each forecast may know. Bitcoin's 2026 is not used at all. The live
+model in `configs/live.yaml` does not change, whatever is found here.
+
+## Test 1: the same recipe on Ethereum
+- Ethereum was used in round 2 as extra training examples, but no Ethereum forecast was ever scored.
+- The round 2 recipe is copied without any change. Its numbers are fitted again on Ethereum's own
+  prices, DVOL and open interest. Nothing may be tuned on Ethereum, before or after seeing the result.
+- Free open interest for Ethereum starts in December 2021, and the model needs some of it to learn
+  from. So the score covers **2023-2025**, on the same days for every method.
+- Rivals: last value, DVOL alone, round 1's HAR and round 1's LSTM (5 seeds), all with their old settings.
+- **It passes if** its QLIKE is lower than round 1's HAR and round 1's LSTM, and the 95% range of
+  both differences stays below zero. If only the averages are lower, we say it could be luck.
+- Ethereum and Bitcoin often move together, so this is a second look, not a fully independent one.
+
+## Test 2: a few ideas on Bitcoin, 2022-2025
+They start from the final round 2 model (0.2271). No more than 20 ideas may be tried in round 3.
+1. **Smaller weights** (ridge). Each weight pays a price for being large. The price is worth 10, 100
+   or 1000 made-up training days. The three compete.
+2. **Three memories.** The average of the same model trained on the last 2, 3 and 4 years.
+3. **Change in DVOL** over 1 day and over 7 days.
+4. **Ethereum's DVOL compared with Bitcoin's.**
+
+An idea that is kept stays in while the next is tried.
+
+## What could not be tested
+Short-term against long-term expected volatility, and the price of protection against a crash, need
+old option prices. Deribit gives its trades away free, but only from 21 November 2024. One year is
+too short for our rule, so these two ideas are not tested.
