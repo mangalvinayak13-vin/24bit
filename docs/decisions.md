@@ -409,6 +409,29 @@ Start: the best LSTM of round 2, 0.2523. Average of 5 seeds.
 - The live log keeps the old ranges, because the live model is frozen. `ranges_and_chances(...,
   method="recent")` gives the new ones.
 
-## Round 3 in one line
+## Round 3 in one line (before test 6)
 19 of at most 20 ideas used. Two were kept, one for the LSTM and one for the ranges. The final forecast is still
 round 2's HAR.
+
+## Test 6: jumps, done properly (`configs/har_jumps.yaml`, `configs/lstm_jumps.yaml`)
+
+The idea comes from option models with Merton jumps. Three more ideas, so round 3 tried 22 in all.
+
+| Idea | HAR, from 0.2271 | LSTM with 30 coins, from 0.2466 |
+|---|---|---|
+| Smooth part and jump part apart | 0.2279 (+0.3%), 3 of 4 years: drop | **0.2406 (-2.4%), 4 of 5 seeds: passes** |
+| Merton's three numbers | 0.2288 (+0.7%), 1 of 4 years: drop | 0.2475 (+0.3%), 3 of 5 seeds: drop |
+| Jumps breed jumps | 0.2285 (+0.6%), 1 of 4 years: drop | 0.2513 (+1.9%), 1 of 5 seeds: drop |
+
+- Bitcoin has about one jump a day by our definition (5 times the usual 5-minute move).
+- **HAR already knew.** HARQ, kept in round 2, trusts a day less when a few huge returns made its volatility.
+  Its measure moves closely with the jump part (correlation 0.67). None of the jump numbers says much
+  about HAR's remaining errors (all correlations within 0.08 of zero).
+- **The LSTM's gain is one day.** On 17 August 2023 its score fell from 51 to 35. Without that day, jumps
+  make it worse: 0.2115 -> 0.2169. The 95% range of the change is -0.032 to +0.011. It passed the
+  rule, but we do not count it as a real gain.
+- Even with that day it loses to HAR: 0.2406 against 0.2271, better for 0 of 5 seeds.
+- **Why jumps help option models and not this one:** an option price depends on how likely a huge move is,
+  so a model without jumps gets the prices of far-away options wrong. We forecast the size of a whole
+  day's movement, and today's jumps say little about when tomorrow's will come.
+- HAR did not pass, so nothing was tried on Ethereum. **The final model does not change.**

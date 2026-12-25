@@ -100,6 +100,7 @@ agent cut the LSTM's error from 0.275 to 0.261, also in a year it had not seen, 
 | `python scripts/download_coins.py --many` | Prices of 30 coins. They were picked by `choose_coins.py` | about 1 hour |
 | `python scripts/try_ideas.py configs/lstm_30_coins.yaml` | Learn from 30 coins first, then Bitcoin | 3 min |
 | `python scripts/lstm_verdict.py` | Does any LSTM beat HAR? No | seconds |
+| `python scripts/try_ideas.py configs/har_jumps.yaml` | Three ways to describe jumps. Then `lstm_jumps` | 1 min, 4 min |
 | `python scripts/better_ranges.py` | Ranges that hold in wild years too | seconds |
 
 ## Notes
