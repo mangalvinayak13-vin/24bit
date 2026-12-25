@@ -7,7 +7,8 @@ import pytest
 from btcvol import evaluate, features, models, sources
 from btcvol.target import daily_table
 
-FEATURES = ["sat_sun", "last_hours", "harq", "volume", "buy_share", "daily_return"]
+FEATURES = ["sat_sun", "last_hours", "harq", "volume", "buy_share", "daily_return",
+            "jump_part", "merton", "jumps_breed"]
 
 
 def fake_candles(days=130):

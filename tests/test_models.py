@@ -7,7 +7,7 @@ from btcvol import evaluate, features, models, sources
 FEATURES = ["weekend", "daily_return", "negative_return", "volume"]
 ALL_FEATURES = FEATURES + ["sat_sun", "holiday", "news", "trades", "buy_share", "up_down", "jump",
                            "last_hours", "fading", "harq", "long_memory", "dvol", "funding",
-                           "open_interest", "vix", "dollar", "placebo", "dvol_change", "eth_dvol", "averages"]
+                           "open_interest", "vix", "dollar", "placebo", "dvol_change", "eth_dvol", "averages", "jump_part", "merton", "jumps_breed"]
 SETTINGS = {
     "last_value": {},
     "ewma": {"decay": 0.8},
@@ -32,8 +32,10 @@ def fake_days(n=400):
     for name in ["trades", "dvol", "eth_dvol", "open_interest", "vix", "dollar", "placebo", "funding", "buy_share"]:
         table[name] = random.uniform(0.3, 0.7, n)
     for name in ["up_var", "down_var", "smooth_var", "last_hour_var", "last_6h_var", "quarticity",
-                 "fading_2h_var", "fading_8h_var", "fading_24h_var"]:
+                 "jump_squares", "up_jump_fading", "down_jump_fading", "fading_2h_var", "fading_8h_var", "fading_24h_var"]:
         table[name] = vol ** (4 if name == "quarticity" else 2) * random.uniform(0.3, 0.7, n)
+    table["n_jumps"] = random.integers(0, 5, n)
+    table["jump_sum"] = random.normal(0, 0.1, n) * vol
     return table
 
 

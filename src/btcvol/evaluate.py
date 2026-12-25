@@ -81,7 +81,8 @@ def same_level(table, days, last_row):
     it is. The usual levels are measured on the same days of the training period only.
     """
     gap = (np.log(days["vol"]) - np.log(table["vol"])).loc[:last_row].mean()
-    powers = {"vol": 1, "daily_return": 1, "quarticity": 4}
+    powers = {"vol": 1, "daily_return": 1, "quarticity": 4, "jump_sum": 1, "jump_squares": 2,
+              "up_jump_fading": 2, "down_jump_fading": 2}
     powers.update({column: 2 for column in table if column.endswith("_var")})
     table = table.copy()
     for column in table.columns.intersection(list(powers)):

@@ -1,0 +1,9 @@
+# Round 3, test 6: jumps in the final HAR. The three ideas compete.
+name: har_jumps
+model: har
+study: true
+start: {window: 1095, average: vol, every_hours: 12, features: [sat_sun, last_hours, harq, buy_share, dvol, open_interest]}
+ideas:
+  - {name: smooth and jump parts apart, add: [jump_part], set: {every_hours: 12, measure: smooth_var}}
+  - {name: Merton's three numbers, add: [merton]}
+  - {name: jumps breed jumps, add: [jumps_breed]}

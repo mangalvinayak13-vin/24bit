@@ -62,6 +62,13 @@ def feature_columns(days, names, start_hour=0):
         "up_down": lambda: {"up_down": np.log(days["down_var"] / days["up_var"])},
         # The part of the day's variance that came from jumps. Jumps usually fade faster.
         "jump": lambda: {"jump": (log_var - np.log(days["smooth_var"])).clip(lower=0)},
+        # The same over 1, 7 and 30 days, to use next to averages of the volatility without jumps.
+        "jump_part": lambda: {f"jump_part_{n}d": np.log(sums(days["vol"] ** 2, n) / sums(days["smooth_var"], n)).clip(lower=0)
+                              for n in (1, 7, 30)},
+        "merton": lambda: merton_columns(days),
+        # A jump often brings more jumps, and falls may do so more than rises.
+        "jumps_breed": lambda: {name: np.log1p(days[f"{name}_jump_fading"] / sums(days["smooth_var"], 30) * 30)
+                                for name in ("up", "down")},
         # Did the day end wilder or calmer than it was on average?
         "last_hours": lambda: {"last_hour": np.log(days["last_hour_var"]) - log_var,
                                "last_6h": np.log(days["last_6h_var"]) - log_var},
@@ -97,6 +104,24 @@ def feature_columns(days, names, start_hour=0):
     # A missing day repeats the last known value for up to a week. Nothing is filled in before
     # a source starts.
     return table.replace([np.inf, -np.inf], np.nan).ffill(limit=7)
+
+
+def sums(column, n):
+    """The sum of the last n days, scaled up if a few are missing."""
+    return column.rolling(n, min_periods=max(1, int(0.7 * n))).mean() * n
+
+
+def merton_columns(days):
+    """Merton's three numbers from the jumps of the past 30 days: how often, average size, spread.
+
+    Sizes are compared with a usual day's volatility, so that a calm year and a wild year can be compared.
+    """
+    count, total, squares = [sums(days[name], 30) for name in ("n_jumps", "jump_sum", "jump_squares")]
+    usual_day = np.sqrt(sums(days["smooth_var"], 30) / 30)
+    # One made-up jump of size 0 keeps the averages steady when there were hardly any jumps.
+    average = total / (count + 1)
+    spread = np.sqrt((squares / (count + 1) - average ** 2).clip(lower=0))
+    return {"jump_rate": np.log1p(count / 30), "jump_mean": average / usual_day, "jump_spread": spread / usual_day}
 
 
 def harq_columns(days, log_var):

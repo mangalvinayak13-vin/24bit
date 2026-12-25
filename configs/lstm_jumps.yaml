@@ -1,0 +1,10 @@
+# Round 3, test 6: the same jump inputs in the best LSTM (30 coins, then Bitcoin alone).
+name: lstm_jumps
+model: lstm
+seeds: [0, 1, 2, 3, 4]
+start_after: lstm_30_coins
+study: true
+ideas:
+  - {name: smooth and jump parts apart, add: [jump_part], set: {coins: many}}
+  - {name: Merton's three numbers, add: [merton]}
+  - {name: jumps breed jumps, add: [jumps_breed]}
