@@ -1,0 +1,3 @@
+day,version,saved_at_utc,forecast,variance,low,high,label,wild_chance,wild_from,candles_used_until_utc,dvol_known_at_utc,open_interest_day,commit
+2026-12-26,main,2026-12-25 23:52:26,0.0166,0.000329014,0.01311,0.02401,CALM,0.03,0.02966,2026-12-25 23:50,2026-12-25 23:52,2026-12-25,2823d4c
+2026-12-26,once_a_day,2026-12-25 23:52:26,0.01595,0.000303077,0.01244,0.02304,CALM,0.025,0.02966,2026-12-25 23:50,2026-12-25 23:52,2026-12-25,2823d4c
