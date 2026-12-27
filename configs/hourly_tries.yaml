@@ -1,0 +1,11 @@
+# Round 5: choose the design of the hourly net on the 20 design coins, 2022-2025. At most 10 tries.
+name: hourly_tries
+start: {reader: conv, cells: 16, line: false, loss: squared, copy_rounds: 5, real_rounds: 5, speed: 0.002,
+        last_rounds: 3, last_speed: 0.0005, last_only_output: false}
+tries:
+  - {name: "A straight line next to the net", set: {line: true}}
+  - {name: "Train on QLIKE", set: {loss: qlike}}
+  - {name: "A GRU reads the hours", set: {reader: gru}}
+  - {name: "Last step changes only the output layers", set: {last_only_output: true}}
+  - {name: "A gentler last step", set: {last_speed: 0.00017}}
+  - {name: "32 cells", set: {cells: 32}}
