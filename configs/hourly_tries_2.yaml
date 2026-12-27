@@ -1,0 +1,7 @@
+# Round 5: the free try, and two tries that only show whether the ideas matter.
+name: hourly_tries_2
+start_after: hourly_tries
+tries:
+  - {name: "Stay close to HAR", set: {har_share: 0.5}}
+  - {name: "Without the hours", set: {reader: none}, only_look: true}
+  - {name: "Without HAR as a teacher", set: {copy_rounds: 0, har_share: 0}, only_look: true}

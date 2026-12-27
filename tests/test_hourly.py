@@ -88,7 +88,7 @@ def test_the_copied_forecast_is_the_real_har(coins):
     np.testing.assert_allclose(copy[midnights], real[midnights], rtol=1e-6)
 
 
-@pytest.mark.parametrize("change", [{}, {"line": True, "loss": "qlike"}, {"reader": "gru"},
+@pytest.mark.parametrize("change", [{}, {"line": True, "loss": "qlike"}, {"reader": "gru", "har_share": 0.5},
                                     {"reader": "none", "copy_rounds": 0}])
 def test_changing_the_future_never_changes_a_forecast(coins, change):
     design, day = {**DESIGN, **change}, pd.Timestamp("2022-03-10")

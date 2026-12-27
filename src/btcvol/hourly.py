@@ -194,6 +194,12 @@ def har_copy(learn):
     return x @ weights
 
 
+def mixed_answers(answers, copies, design):
+    """What to aim for in steps 2 and 3. With har_share 0.5 it is halfway between the truth and HAR."""
+    share_of_har = design.get("har_share", 0)
+    return (1 - share_of_har) * answers + share_of_har * copies
+
+
 def train_on_many(coins, now, design, seed):
     """Steps 1 and 2: learn from all design coins, using only what was over at the moment `now`."""
     torch.manual_seed(seed)
@@ -211,7 +217,8 @@ def train_on_many(coins, now, design, seed):
     net = HourlyNet(inputs.shape[1], design)
     if design["copy_rounds"]:
         train(net, hours, inputs, copies, spreads, "squared", design["copy_rounds"], design["speed"], 256)
-    train(net, hours, inputs, answers, spreads, design["loss"], design["real_rounds"], design["speed"], 256)
+    train(net, hours, inputs, mixed_answers(answers, copies, design), spreads, design["loss"],
+          design["real_rounds"], design["speed"], 256)
     return net.state_dict()
 
 
@@ -226,7 +233,8 @@ def forecast_month(coin, month, design, nets):
     learn, scales = measure_scales(coin, now)
     centre, spread = scales["centre"], scales["spread"]
     hours, inputs = make_tensors(coin, learn.index, scales)
-    answers = torch.tensor(((learn["answer"] - centre) / spread).to_numpy(np.float32))
+    answers = mixed_answers(learn["answer"].to_numpy(), har_copy(learn), design)
+    answers = torch.tensor((answers - centre) / spread, dtype=torch.float32)
     midnights = learn.index[learn.index.hour == 0]
     asked = midnights.append(wanted.index)
     asked_hours, asked_inputs = make_tensors(coin, asked, scales)

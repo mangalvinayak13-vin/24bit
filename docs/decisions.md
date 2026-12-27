@@ -458,3 +458,19 @@ The rules were written before any options data was looked at. The history is fre
 - Seven months cannot settle a difference this small. The verdict comes after 180 live days.
 - **Leak test:** changing every price, DVOL, open interest and option clue from 10 September 2025 on changed no
   forecast up to that day.
+
+---
+
+# Round 5
+
+Rules written first (`docs/rules.md`). 2026 was not loaded.
+
+## The coins (`scripts/split_coins.py`)
+- **Unseen:** ADA, ATOM, BNB, ENJ, ETC, LTC, NULS, VET, XLM, ZEC.
+- **Design:** the other 20. BTT stopped trading in January 2022, so by the rule it could not be a test coin.
+
+## The free try, written before it was run
+- **What we saw after 7 tries, on the design coins:** the best net and HAR have the same typical error (RMSE 0.301),
+  but the net has a higher QLIKE. It loses on a few sudden crash days, on which it had forecast a little too low.
+- **Try 8, stay close to HAR:** in steps 2 and 3 the net aims halfway between what really happened and HAR's fit of
+  the same example. It should then follow HAR unless the examples clearly say otherwise.
