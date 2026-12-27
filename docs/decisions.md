@@ -474,3 +474,79 @@ Rules written first (`docs/rules.md`). 2026 was not loaded.
   but the net has a higher QLIKE. It loses on a few sudden crash days, on which it had forecast a little too low.
 - **Try 8, stay close to HAR:** in steps 2 and 3 the net aims halfway between what really happened and HAR's fit of
   the same example. It should then follow HAR unless the examples clearly say otherwise.
+
+## Choosing the design (`configs/hourly_tries.yaml`, `hourly_tries_2.yaml`)
+QLIKE averaged over the 20 design coins, 2022-2025. HAR scores 0.3609 there.
+
+| Try | QLIKE | Against HAR | Coins better than HAR | Verdict |
+|---|---|---|---|---|
+| 1. The start: a convolution reads the hours | 0.3799 | +5.3% | 1 of 20 | start |
+| 2. A straight line next to the net | 0.3797 | +5.2% | 0 | keep |
+| 3. Train on QLIKE | 0.4023 | +11.5% | 0 | drop |
+| 4. A GRU reads the hours | 0.3696 | +2.4% | 2 | keep |
+| 5. The last step changes only the output layers | 0.3698 | +2.5% | 1 | drop |
+| 6. A gentler last step | 0.3717 | +3.0% | 1 | drop |
+| 7. 32 cells | 0.3705 | +2.7% | 1 | drop |
+| 8. Stay close to HAR (the free try) | **0.3640** | +0.9% | 5 | **keep, frozen** |
+| 9. As 8, without the hours | 0.3632 | +0.6% | 3 | only to look |
+| 10. As 8, without HAR as a teacher | 0.3700 | +2.5% | 3 | only to look |
+
+- **The hours did not help.** Without them the net is even slightly better. HAR's inputs already say how wild the
+  last hour and the last 6 hours were, and little else in the 168 hours seems to matter.
+- **HAR as a teacher did help.** The closer the net stays to HAR, the better it scores. That is not a good sign
+  for a net that should beat HAR.
+- Try 9 could not be chosen, by the rule. So the frozen design is try 8.
+
+## Leak test (`scripts/hourly_leak_test.py`)
+Every price, volume, DVOL and open interest value of all coins was changed from 5 August 2024 on, and in a second
+test from 1 January 2024 on. No forecast up to that day moved, for the net or either HAR. Later ones did.
+Bitcoin, LTC and ZEC were checked, because every coin goes through the same code. This was run before the final
+test. HAR's code also gives its known Bitcoin score, 0.2271.
+
+## The test (`scripts/hourly_test.py`, run once)
+
+| 2022-2025 | Net | HAR on each coin | Change | 95% range |
+|---|---|---|---|---|
+| 10 unseen coins, 13,619 coin-days | 0.4059 | **0.4026** | +0.8% | -1.5% to +2.2% |
+| Bitcoin, 1,459 days | 0.2371 | **0.2271** | +4.4% | +1.5% to +6.8% |
+
+| Rule | Needed | Got |
+|---|---|---|
+| Unseen coins | at least 1% lower | 0.8% higher |
+| Unseen coins that are better | 7 of 10 | 4 of 10 (ADA, LTC, NULS, XLM) |
+| Years that are better | 3 of 4 | 2 of 4 (2022 by almost nothing, and 2024) |
+| Bitcoin | at least 1% lower | 4.4% higher |
+
+**The net does not win. It failed all four parts of the rule. The final model stays HAR.**
+
+- **Could it be luck?** On the unseen coins, yes: the range includes zero, so this is a tie. On Bitcoin, no: the
+  range stays above zero. But HAR's inputs were chosen on these Bitcoin years, which helps HAR there.
+- **By year:** unseen coins -0.0%, +2.2%, -1.5%, +1.1%. Bitcoin +9.6%, +3.1%, +1.6%, +3.6%.
+- **Without 17 August 2023:** unseen coins +0.6% (-1.8% to +2.0%), 5 of 10 coins. Bitcoin +3.4% (+0.8% to +6.0%).
+  The same verdict.
+
+| HAR trained on all design coins together | QLIKE | Against HAR on each coin | 95% range |
+|---|---|---|---|
+| 10 unseen coins | 0.4053 | +0.7% | -1.5% to +1.8% |
+| Bitcoin | 0.2630 | +15.8% | +10.7% to +20.4% |
+
+- One recipe for all coins works about as well as a recipe of its own for the unseen coins, but not for Bitcoin.
+  The net, which also gets a last step on Bitcoin itself, does better there (0.2371), but not as well as HAR.
+
+**Why it did not win (our reading)**
+- **It almost became HAR.** On average its forecasts are 3% away from HAR's (correlation 0.996).
+- **Crash days.** On the unseen coins the net was closer on 55% of the days, and its typical error is slightly
+  smaller (RMSE 0.290 against 0.292). But it was much worse on two crash days, 10 June 2023 and 10 October 2025.
+  QLIKE punishes too low much more than too high. Looked at afterwards: without those two days the net is 1.0%
+  better (-2.2% to +0.1%), on 8 of 10 coins. This does not count. We picked those days *because* the net was bad
+  on them, and being too low before a crash is a real weakness. On Bitcoin it still loses without them (+3.5%).
+- **More data did not uncover much more to learn.** What tomorrow's volatility owes to these inputs seems to be
+  mostly the straight line HAR already has.
+
+**Limits of this test**
+- DVOL and open interest are Bitcoin's for every coin, for both models.
+- Coins move together, so 10 coins are far less than 10 separate tests.
+- The unseen coins have now been seen. They cannot be used as a clean test again.
+
+## Round 5 in one line
+10 of 10 tries used. A net with 20 coins to learn from ties with HAR on new coins and loses on Bitcoin.

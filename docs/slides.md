@@ -74,12 +74,17 @@
 - Learning from 30 coins first, then Bitcoin: its best score, 0.247
 - The straight line still wins with 0.227. An LSTM that corrects it adds nothing
 
-**Slide 16. What happens next**
+**Slide 16. A new net that learns from 20 coins**
+- It reads every hour of the last week, copies HAR first, and learns from 20 coins
+- Tested once on 10 coins that were locked away: a tie (0.406 against 0.403). On Bitcoin it loses (0.237 against 0.227)
+- It ended up almost the same as HAR. More data did not uncover much that the straight line misses
+
+**Slide 17. What happens next**
 - Every morning at 05:12 the laptop saves tomorrow's forecast by itself
 - A challenger that also reads option prices runs next to it. In a first look it was a tie
 - The rule for the winner was written before the first live day. The verdict comes after 180 days
 
-**Slide 17. What I learned**
+**Slide 18. What I learned**
 - A simple model with the right clues beat a neural net
 - Most ideas fail, and writing them down is part of the result
 - Test for leaks when a result looks too good

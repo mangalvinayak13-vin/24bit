@@ -34,6 +34,10 @@ outside luck. The lead over the LSTM could be luck.
 **A fairer chance for the LSTM.** Learning from 30 other coins first gave its best score so far, 0.247. HAR,
 with 0.227, still wins.
 
+**A new net that learns from 20 coins and reads every hour** (round 5) did not beat HAR either. On 10 coins
+kept aside until the end it is a tie: 0.406 against HAR's 0.403, and the difference could be luck. On Bitcoin it
+loses, 0.237 against 0.227.
+
 New forecasts are saved before each day begins, in `docs/live_log.csv`. That is the clean test.
 
 ## Setup
@@ -111,6 +115,15 @@ agent cut the LSTM's error from 0.275 to 0.261, also in a year it had not seen, 
 | `python scripts/download_options.py` | Clues from option prices | 3 min, then seconds |
 | `python scripts/backtest.py configs/options_first_look.yaml` | A first look at the options challenger: a tie | seconds |
 | `python scripts/live.py --score` | The live scores, per version | seconds |
+
+### Round 5
+
+| Command | Result | Time |
+|---|---|---|
+| `python scripts/split_coins.py` | 20 coins to design with, 10 that stay unseen. Needs `download_coins.py --many` | seconds |
+| `python scripts/hourly_tries.py configs/hourly_tries.yaml` | Seven designs of the hourly net. Then `hourly_tries_2` for the last three | 67 min, 28 min |
+| `python scripts/hourly_leak_test.py` | Does the future leak into the net? No | 5 min |
+| `python scripts/hourly_test.py` | The one test on the unseen coins and Bitcoin. Refuses to run twice. `--show` prints it again | 10 min |
 
 ## Notes
 

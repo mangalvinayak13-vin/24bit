@@ -130,6 +130,20 @@ nervous about the next days than about the next month, about the next weeks than
 much dearer is insurance against a fall than against a rise? A small straight line turns them into a
 correction of HAR's forecast. It runs next to the main model, and the live log will decide between them.
 
+## The hourly net (round 5)
+
+The LSTM had too few days to learn from. So we built a new net and changed three things:
+
+- **It reads hours, not days:** the last 168 hours, one by one, plus all of HAR's inputs. The part that reads
+  the hours is a GRU, a simpler cousin of the LSTM.
+- **It learns from 20 coins first.** Every coin is put on the same scale, so a calm day looks the same for all.
+- **HAR is its teacher.** It first copies HAR's forecasts, then learns from what really happened, then gets a
+  short last lesson on the coin it must forecast. The forecast is the average of 5 such nets.
+
+To test it fairly we locked away 10 coins until the design was finished. On those coins it tied with HAR, and on
+Bitcoin it lost. It ended up giving almost the same forecasts as HAR, and the hours added nothing. The short list
+of clues HAR uses seems to hold most of what the recent past can say about tomorrow.
+
 ## The live log
 
 `live.py` runs in the last 20 minutes of the UTC day and adds a line to `docs/live_log.csv`. It
