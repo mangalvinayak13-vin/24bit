@@ -303,3 +303,70 @@ here, before looking at any result, and judged only on new live days.
 - **The verdict** comes once, after 180 live days that both have saved. The challenger replaces the
   main version only if its QLIKE is at least 1% lower and it is better in at least 4 of the 6 blocks of 30 days.
   The 95% range is reported too.
+
+---
+
+# Round 5 rules, written before any round 5 test
+
+One new neural net against HAR. The LSTM memorised because one coin has too few days. This net learns
+from many coins, reads the hours inside each day, and starts by copying HAR.
+
+## The coins
+- `configs/coins.txt` holds 30 coins. Ethereum was already scored, so it goes to the design group.
+- A coin can only be a test coin if it still traded at the end of 2022. Otherwise there is too little to score.
+- The rest is decided by a fixed scramble: write each name as its SHA-256 code and sort by that code. The
+  first 10 are the **unseen coins**. The other 20 are the **design coins**.
+- No model is trained on an unseen coin or scored on one until the design is frozen. Bitcoin is not used
+  in the many-coin training either.
+- 2026 is not loaded at all.
+
+## The net
+1. **Inputs.** The last 7 days hour by hour (168 steps): the volatility of each hour and the share of buyers.
+   Also every input of the final HAR. HAR is built from the same candles, so both get the same information.
+   Volume and the direction of the price are left out, because HAR does not get them.
+2. **Training in three steps.** Copy HAR's forecasts on the design coins. Then learn what really happened on the
+   design coins. Then a last step on the coin being forecast. Like HAR, it learns from the last 1,095 days, with
+   examples that start at 00:00 and at 12:00.
+3. **The forecast** is the average of 5 nets with different random starts, with the usual bias correction.
+- The many-coin steps are repeated every 1 January, the last step every month. Both use only days that were over.
+
+## The rivals, on exactly the same days
+- **HAR:** the recipe of `configs/live.yaml` (main), fitted every month on each coin's own days.
+- **HAR on all design coins:** one set of weights for all design coins. Each coin keeps its own averages.
+- For every coin, DVOL and open interest are Bitcoin's. The other coins do not have their own for 2022-2025.
+
+## Choosing the design
+On the design coins, 2022-2025, at most 10 tries. The score is the QLIKE of each coin, averaged over the coins.
+A change is added to the best design so far and stays if the score is lower. Every try is logged.
+1. The start: a convolution reads the hours, squared error, 16 cells
+2. A straight line from HAR's inputs to the answer, next to the net
+3. Train on QLIKE instead of the squared error (steps 2 and 3)
+4. A GRU reads the hours instead of a convolution
+5. The last step changes only the output layers, not the part that reads the hours
+6. A gentler last step (a third of the learning speed)
+7. 32 cells instead of 16
+8. One free try. It is written in the decision log before it is run
+9. Without the hours, and 10. without copying HAR. These two only show whether the ideas matter. They
+   cannot be chosen
+
+Not tried again: dropout, weight decay, early stopping, longer training, more daily inputs.
+
+## The test
+The best design is frozen in `configs/hourly_net.yaml` and committed. It is then scored **once** on the 10 unseen
+coins and **once** on Bitcoin, 2022-2025.
+
+**The net wins only if** all of this is true, against HAR fitted on each coin:
+- at least 1% lower QLIKE on the unseen coins (the average of the 10 coins)
+- lower on at least 7 of the 10, and in at least 3 of 4 years
+- at least 1% lower QLIKE on Bitcoin
+
+**Also reported:** 95% ranges that redraw blocks of 20 days, the same days for all coins, because coins move
+together. And everything again without 17 August 2023, one day that decided results before. These do not
+change the verdict.
+
+Bitcoin's 2022-2025 was used to choose HAR's inputs, so there HAR has an advantage. The unseen coins are the
+fairer half of the test.
+
+## Leak test
+On the real data, change every price, volume, DVOL and open interest value of all coins from one day on, train
+again, and compare. No forecast up to and including that day may move. If a result looks too good, look for a leak first.
