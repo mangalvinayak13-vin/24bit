@@ -1,0 +1,4 @@
+# The hourly net of round 5, frozen before it saw the 10 unseen coins or Bitcoin. It is not used live.
+name: hourly_net
+design: {reader: gru, cells: 16, line: true, loss: squared, copy_rounds: 5, real_rounds: 5, speed: 0.002,
+         last_rounds: 3, last_speed: 0.0005, last_only_output: false, har_share: 0.5}
